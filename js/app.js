@@ -87,20 +87,24 @@ function fase(u, idx) {
   app.querySelector('.botao-ajuda').onclick = explicarTela;
 
   function novoContexto(proxima) {
-    let estado = '', rotulo = '', ligado = false, acao = null;
+    let estado = '', rotulo = '', ligado = false, acao = null, foco = '';
     const vale = () => ctx === atual && rod.isConnected;
     const poe = (txt, on, fn) => { bot.textContent = txt; bot.disabled = !on; bot.acao = fn; };
+    /* depois de um acerto ou erro, o próximo toque é sempre no botão do rodapé */
+    const destacar = () => { app.querySelector('.area').dataset.foco = estado ? 'botao' : foco; };
     const retorno = (cls, ic, tit, txt) => {
       tirarBalao(); som(cls === 'certo' ? 'acerto' : 'erro'); estado = cls; rod.className = 'rodape ' + cls; soc.hidden = true;
-      rod.querySelector('.retorno-ic').innerHTML = ic; rod.querySelector('.retorno b').textContent = tit; rod.querySelector('.retorno p').innerHTML = md(txt);
+      rod.querySelector('.retorno-ic').innerHTML = ic; rod.querySelector('.retorno b').textContent = tit; rod.querySelector('.retorno p').innerHTML = md(txt); destacar();
     };
-    const limpar = () => { estado = ''; rod.className = 'rodape'; soc.hidden = true; poe(rotulo, ligado, acao); };
+    const limpar = () => { estado = ''; rod.className = 'rodape'; soc.hidden = true; poe(rotulo, ligado, acao); destacar(); };
     const ctx = {
       saidas: [], setas: null, teclaNumero: null, proxima,
       aoSair: (fn) => ctx.saidas.push(fn),
       travado: () => estado !== '',
       /* ação normal da tela: volta sozinha depois de um erro */
       botao(txt, on, fn) { if (!vale()) return; rotulo = txt; ligado = on; acao = fn; if (!estado) poe(txt, on, fn); },
+      /* onde tocar agora: botao, opcoes, gaveta, controle, editor, linhas ou pagina (o brilho está no app.css) */
+      foco(nome) { if (!vale()) return; foco = nome; destacar(); },
       ocupado(txt) { if (vale()) poe(txt, false); },
       dica(txt) { rod.querySelector('.dica-tecla').textContent = txt; },
       acerto(txt) { if (!vale()) return; retorno('certo', ICONES.certo, 'Mandou bem!', txt); poe('CONTINUAR', true, proxima); bot.focus({ preventScroll: true }); },
@@ -126,7 +130,8 @@ function fase(u, idx) {
     const seg = ultima ? { u: UNIDADES[UNIDADES.findIndex((x) => x.id === u.id) + 1], i: 0 } : { u, i: idx + 1 };
     const segue = seg.u?.modulo === u.modulo;
     areaNova('t-fim').innerHTML = `<div class="fim">${confete()}${cachorro({ humor: 'feliz', extra: ultima ? MEDALHA : '' })}<h1>${ultima ? 'Unidade completa!' : 'Fase completa!'}</h1><p>${f.ganho}.</p><span class="ganhou">${ICONES.raio} ${nova ? '+' + XP_FASE + ' XP' : 'Fase revisada'}</span></div>`;
-    novoContexto().botao(segue ? 'PRÓXIMA FASE' : 'VER A TRILHA', true, () => { location.hash = segue ? `#fase-${seg.u.id}-${seg.i}` : `#modulo-${m.id}`; });
+    const cf = novoContexto(); cf.foco('botao');
+    cf.botao(segue ? 'PRÓXIMA FASE' : 'VER A TRILHA', true, () => { location.hash = segue ? `#fase-${seg.u.id}-${seg.i}` : `#modulo-${m.id}`; });
   }
   mostrar(0);
 }

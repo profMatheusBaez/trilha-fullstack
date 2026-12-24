@@ -30,12 +30,12 @@ export function embaralhar(lista, semente, podeIgual = true) {
 
 /* ---------- balão ancorado (sem blur e sem cobrir o alvo) ---------- */
 export function tirarBalao() { document.querySelectorAll('.balao,.mao-fantasma').forEach((b) => b.remove()); }
-export function balao(alvo, texto) {
+export function balao(alvo, texto, acima = false) {
   document.querySelectorAll('.balao').forEach((b) => b.remove());
   const b = el(`<div class="balao" role="status">${md(texto)}</div>`);
   document.body.append(b);
   const a = alvo.getBoundingClientRect(), r = b.getBoundingClientRect(), L = innerWidth, A = innerHeight;
-  const cabe = a.bottom + r.height + 24 < A;
+  const cabe = !acima && a.bottom + r.height + 24 < A;
   const x = Math.max(8, Math.min(L - r.width - 8, a.left + a.width / 2 - r.width / 2));
   b.style.left = x + 'px'; b.style.top = (cabe ? a.bottom + 16 : Math.max(8, a.top - r.height - 16)) + 'px';
   b.classList.add(cabe ? 'sobe-seta' : 'desce-seta');
@@ -44,9 +44,10 @@ export function balao(alvo, texto) {
 }
 function maoFantasma(de, para) {
   document.querySelectorAll('.mao-fantasma').forEach((b) => b.remove());
+  if (!de.isConnected) return; /* o aluno já saiu da tela */
   const a = de.getBoundingClientRect(), b = (para || de).getBoundingClientRect();
   const m = el(`<div class="mao-fantasma">${MAO_FANTASMA}</div>`); document.body.append(m);
-  const p = (r) => `translate(${r.left + Math.min(r.width * 0.5, 160) - 12}px,${r.top + r.height * 0.55}px)`;
+  const p = (r) => `translate(${r.left + Math.min(r.width * 0.5, 160) - 12}px,${r.top + r.height * 0.75}px)`;
   m.style.transform = p(a);
   if (!calma.matches) m.animate(para ? [{ transform: p(a), opacity: 0 }, { transform: p(a), opacity: 1, offset: 0.2 }, { transform: p(b), opacity: 1, offset: 0.75 }, { transform: p(b), opacity: 0 }]
     : [{ transform: p(a) + ' scale(1)' }, { transform: p(a) + ' scale(.85)' }, { transform: p(a) + ' scale(1)' }], { duration: para ? 2200 : 1100, iterations: Infinity });
@@ -114,7 +115,6 @@ function telaCena(area, t, ctx) {
     pontos.forEach((b, i) => b.classList.toggle('on', i === k));
     area.querySelector('.ant').disabled = k === 0; area.querySelector('.pro').disabled = k === t.passos.length - 1;
     const fim = visto === t.passos.length - 1;
-    area.querySelector('.pro').classList.toggle('brilha', !fim);
     ctx.botao(fim ? 'CONTINUAR' : 'AVANÇAR', true, () => (visto === t.passos.length - 1 ? ctx.proxima() : (som('tique'), ir(n + 1))));
   };
   area.querySelector('.ant').onclick = () => { som('tique'); ir(n - 1); };
@@ -124,7 +124,7 @@ function telaCena(area, t, ctx) {
   q.addEventListener('pointerdown', (e) => { x0 = e.clientX; });
   q.addEventListener('pointerup', (e) => { if (x0 !== null && Math.abs(e.clientX - x0) > 40) ir(n + (e.clientX < x0 ? 1 : -1)); x0 = null; });
   ctx.setas = (d) => ir(n + d);
-  ctx.dica('← → passam as cenas');
+  ctx.dica('← → passam as cenas'); ctx.foco('botao');
   ir(0);
 }
 
@@ -134,7 +134,7 @@ function telaConceito(area, t, ctx) {
   area.innerHTML = `<article class="cartao slide"><header><h1>${md(t.nome)}</h1><span>${md(t.sub || '')}</span></header>
     <div class="slide-corpo"><div class="slide-fig">${fig}</div><dl><div><dt>O que é</dt><dd>${md(t.oque)}</dd></div><div><dt>${t.como ? 'Como funciona' : 'Para que serve'}</dt><dd>${md(t.como || t.serve)}</dd></div></dl></div>
     <footer><b>Exemplo:</b> ${md(t.ex)}</footer></article>`;
-  ctx.botao('CONTINUAR', true, ctx.proxima);
+  ctx.botao('CONTINUAR', true, ctx.proxima); ctx.foco('botao');
 }
 
 /* ---------- 3. escolha ---------- */
@@ -150,15 +150,15 @@ function telaEscolha(area, t, ctx) {
   let sel = -1;
   const marcar = (i) => {
     if (ctx.travado()) return;
-    sel = i; som('clique'); bs.forEach((b, k) => b.classList.toggle('sel', k === i));
+    sel = i; som('clique'); bs.forEach((b, k) => b.classList.toggle('sel', k === i)); ctx.foco('botao');
     ctx.botao('VERIFICAR', true, () => {
       if (ops[sel][1] === 0) { bs[sel].classList.add('certa'); ctx.acerto(t.ok); }
-      else { bs[sel].classList.add('errada'); ctx.erro(t.erro, () => bs.forEach((b) => b.classList.remove('sel', 'errada'))); }
+      else { bs[sel].classList.add('errada'); ctx.erro(t.erro, () => { bs.forEach((b) => b.classList.remove('sel', 'errada')); ctx.botao('VERIFICAR', false); ctx.foco('opcoes'); }); }
     });
   };
   bs.forEach((b, i) => { b.onclick = () => marcar(i); });
   ctx.teclaNumero = (n) => bs[n - 1] && marcar(n - 1);
-  ctx.botao('VERIFICAR', false);
+  ctx.botao('VERIFICAR', false); ctx.foco('opcoes');
 }
 
 /* ---------- 4. lacuna: completar o código com peças ---------- */
@@ -174,7 +174,7 @@ function telaLacuna(area, t, ctx) {
     pre.innerHTML = linhasHTML(cheio(k), t.lang).replace(/[\uE000-\uE0FF]/g, (c) => { const i = c.charCodeAt(0) - 0xE000; return `<span class="lacuna ${i === k ? 'agora' : ''}">${i === k ? '?' : ' '}</span>`; });
     pre.querySelector('.lacuna.agora')?.scrollIntoView({ block: innerWidth <= 760 || innerHeight <= 520 ? 'center' : 'nearest' });
     v.mostra(t.lang === 'js' ? (k === slots.length ? cheio(k) : '') : cheio(k).split('\n').filter((l) => !/[\uE000-\uE0FF]/.test(l)).join('\n'));
-    if (k === slots.length) { gav.innerHTML = ''; tirarBalao(); fim(); return; }
+    if (k === slots.length) { gav.innerHTML = ''; tirarBalao(); ctx.foco(''); fim(); return; }
     gav.innerHTML = embaralhar(slots[k], t.instr + k + slots[k][0]).map(([o]) => `<button class="peca" data-v="${esc(o)}"><code>${esc(o)}</code></button>`).join('');
     gav.querySelectorAll('.peca').forEach((b) => { b.onclick = () => tentar(b); });
     if (t.mao && k === 0) setTimeout(() => { const b = [...gav.children].find((p) => p.dataset.v === slots[0][0]); if (b?.isConnected && k === 0) maoFantasma(b, pre.querySelector('.agora')); }, 500);
@@ -189,7 +189,7 @@ function telaLacuna(area, t, ctx) {
     if (t.clicar && v.viva) { await espera(700); for (let i = 0; i < t.clicar; i++) { await v.clicar(); await espera(450); } }
     ctx.acerto(t.ok);
   }
-  ctx.botao('CONTINUAR', false);
+  ctx.botao('CONTINUAR', false); ctx.foco('gaveta');
   pinta();
 }
 
@@ -210,7 +210,8 @@ function telaMontar(area, t, ctx) {
     if (innerWidth <= 760 || innerHeight <= 520) vagas.querySelector('.vazia')?.scrollIntoView({ block: 'center' });
     const cod = postas.map((p, i) => (p === null ? null : linhaEm(p, i))).filter((l) => l !== null).join('\n');
     if (t.lang !== 'js') v.mostra(cod);
-    ctx.botao('VERIFICAR', postas.every((p) => p !== null), verificar);
+    const cheia = postas.every((p) => p !== null);
+    ctx.botao('VERIFICAR', cheia, verificar); ctx.foco(cheia ? 'botao' : 'gaveta');
   }
   const por = (p, i) => { const antes = postas.indexOf(p); if (antes >= 0) postas[antes] = null; if (i >= 0) { postas[i] = p; som('encaixe'); } else som('tique'); tirarBalao(); pinta(); };
   const alvoDe = (e) => { const c = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList?.contains('vaga')); return c ? +c.dataset.i : -1; };
@@ -238,7 +239,7 @@ function telaMontar(area, t, ctx) {
   async function verificar() {
     const fora = t.linhas.map((l, i) => (pecas[postas[i]].v.trim() === l.trim() ? -1 : i)).filter((i) => i >= 0);
     if (fora.length) { pinta(fora); ctx.erro(t.erro, () => { fora.forEach((i) => { postas[i] = null; }); pinta(); }); return; }
-    if (t.lang === 'js') { ctx.ocupado('TESTANDO…'); await v.mostra(t.linhas.join('\n')); for (let i = 0; i < (t.clicar || 0); i++) { await espera(500); await v.clicar(); } }
+    if (t.lang === 'js') { ctx.ocupado('TESTANDO…'); ctx.foco(''); await v.mostra(t.linhas.join('\n')); for (let i = 0; i < (t.clicar || 0); i++) { await espera(500); await v.clicar(); } }
     ctx.acerto(t.ok);
   }
   pinta();
@@ -266,10 +267,14 @@ function telaDigitar(area, t, ctx) {
   const v = visor(area, t, ctx);
   if (t.meta) { const m = criarPagina(area.querySelector('.meta .navegador'), { titulo: t.lang === 'html' ? '' : 'Pipoca' }); m.mostrar(compor(t, t.solucao)); }
   cx.value = ini;
-  let rel = 0, erros = 0;
+  let rel = 0, erros = 0, pausa = 0;
   const pinta = () => { pre.innerHTML = linhasHTML(cx.value, t.lang, true); pre.scrollTop = cx.scrollTop; pre.scrollLeft = cx.scrollLeft; };
   const vivo = () => { clearTimeout(rel); if (t.lang !== 'js') rel = setTimeout(() => v.mostra(cx.value), 160); };
-  cx.addEventListener('input', () => { pinta(); vivo(); tirarBalao(); });
+  cx.addEventListener('input', () => {
+    pinta(); vivo(); tirarBalao();
+    /* parou de escrever: o próximo toque é no botão que confere */
+    ctx.foco(''); clearTimeout(pausa); pausa = setTimeout(() => ctx.foco('botao'), 1500);
+  });
   cx.addEventListener('scroll', () => { pre.scrollTop = cx.scrollTop; pre.scrollLeft = cx.scrollLeft; });
   const inserir = (s) => { cx.focus(); cx.setRangeText(s, cx.selectionStart, cx.selectionEnd, 'end'); cx.dispatchEvent(new Event('input')); };
   cx.addEventListener('keydown', (e) => { if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); inserir('  '); } });
@@ -286,14 +291,14 @@ function telaDigitar(area, t, ctx) {
   };
   const falha = (msg) => {
     erros++;
-    ctx.erro(msg, () => { cx.focus(); });
+    clearTimeout(pausa); ctx.foco('editor'); ctx.erro(msg, () => { cx.focus(); });
     if (erros >= 2) ctx.socorro('VER UM EXEMPLO', exemplo);
   };
   const verificar = async () => {
-    tirarBalao();
+    tirarBalao(); clearTimeout(pausa);
     const e = conferir(t, cx.value);
     if (t.lang !== 'js') { v.mostra(cx.value); if (e) falha(e); else ctx.acerto(t.ok); return; }
-    ctx.ocupado('TESTANDO…');
+    ctx.ocupado('TESTANDO…'); ctx.foco('');
     const r = await v.mostra(cx.value);
     if (r.erro) return falha(erroJS(r.erro));
     if (e) return falha(e);
@@ -306,7 +311,7 @@ function telaDigitar(area, t, ctx) {
     ctx.acerto(t.ok);
   };
   ctx.botao(t.lang === 'js' ? 'TESTAR' : 'VERIFICAR', true, verificar);
-  ctx.dica('Escreva no quadro escuro');
+  ctx.dica('Escreva no quadro escuro'); ctx.foco('editor');
 }
 
 /* ---------- 7. mexer: mudar um valor e ver a página mudar ---------- */
@@ -318,7 +323,7 @@ function telaMexer(area, t, ctx) {
   const pre = area.querySelector('pre');
   const serve = () => (t.alvo ? t.alvo(val) : vezes >= 2);
   /* no JavaScript, só vale depois de tocar no botão da página */
-  const v = visor(area, t, ctx, { aoClicar: (m) => { if (m.botao && serve() && !feito) { feito = true; tirarBalao(); setTimeout(() => ctx.acerto(t.ok), 900); } } });
+  const v = visor(area, t, ctx, { aoClicar: (m) => { if (m.botao && serve() && !feito) { feito = true; tirarBalao(); ctx.foco(''); v.luz(null); setTimeout(() => ctx.acerto(t.ok), 900); } } });
   const codigo = () => t.codigo.replaceAll('{{v}}', val);
   const pinta = () => {
     pre.innerHTML = linhasHTML(t.codigo.replaceAll('{{v}}', '\uE000'), t.lang).replaceAll('\uE000', `<mark>${esc(String(val))}</mark>`);
@@ -326,11 +331,11 @@ function telaMexer(area, t, ctx) {
     const o = area.querySelector('output'); if (o) o.textContent = val + (c.un || '');
     area.querySelectorAll('.controle .peca').forEach((b) => b.classList.toggle('sel', b.dataset.v === String(val)));
   };
-  const confere = () => { if (feito || !serve()) return; if (v.viva) { balao(area.querySelector('.z-pagina .nav-topo'), 'Agora toque no botão da página.'); return; } feito = true; ctx.acerto(t.ok); };
+  const confere = () => { if (feito) return; if (v.viva) { v.luz(serve() ? 'button' : null); ctx.foco(serve() ? 'pagina' : 'controle'); } if (!serve()) return; if (v.viva) { balao(area.querySelector('.z-pagina .nav-topo'), 'Agora toque no botão da página.', true); return; } feito = true; ctx.acerto(t.ok); };
   const r = area.querySelector('input');
   if (r) { r.addEventListener('input', () => { val = +r.value; tirarBalao(); som('tique'); pinta(); }); r.addEventListener('change', () => { vezes++; confere(); }); }
   area.querySelectorAll('.controle .peca').forEach((b) => { b.onclick = () => { if (b.dataset.v !== String(val)) vezes++; val = b.dataset.v; som('clique'); tirarBalao(); pinta(); confere(); }; });
-  pinta(); ctx.botao('CONTINUAR', false);
+  pinta(); ctx.botao('CONTINUAR', false); ctx.foco('controle');
   setTimeout(() => { const a = area.querySelector('.controle input, .controle .peca:not(.sel)'); if (a && !vezes) maoFantasma(a); }, 700);
 }
 
@@ -344,7 +349,7 @@ function telaApontar(area, t, ctx) {
     if (e.closest?.(t.alvo)) { feito = true; v.acender(t.alvo); ctx.acerto(t.ok); } else if (e !== v.doc().body && e !== v.doc().documentElement) ctx.erro(t.erro);
     return true;
   } });
-  v.mostra(t.codigo); ctx.botao('CONTINUAR', false); ctx.dica('Toque direto na página');
+  v.mostra(t.codigo); ctx.botao('CONTINUAR', false); ctx.dica('Toque direto na página'); ctx.foco('pagina');
 }
 
 /* ---------- 9. linha: tocar na linha certa (ou na linha com erro) ---------- */
@@ -359,24 +364,25 @@ function telaLinha(area, t, ctx) {
     const tocar = async () => {
       if (feito || ctx.travado() || !l.textContent.trim()) return;
       if (i !== t.certa) { l.classList.add('errada'); ctx.erro(t.erro, () => l.classList.remove('errada')); return; }
-      feito = true; l.classList.add('certa'); som('encaixe');
+      feito = true; ctx.foco(''); l.classList.add('certa'); som('encaixe');
       if (t.conserto) { await espera(350); caixa.innerHTML = linhasHTML(t.conserto, t.lang); caixa.children[t.depois ?? t.certa]?.classList.add('certa'); await v.mostra(t.conserto); if (t.clicar && v.viva) { await espera(300); await v.clicar(); } }
       ctx.acerto(t.ok);
     };
     l.onclick = tocar; l.onkeydown = (e) => { if (e.key === ' ') { e.preventDefault(); tocar(); } };
   });
-  ligar(); ctx.botao('CONTINUAR', false); ctx.dica('Toque em uma linha do código');
+  ligar(); ctx.botao('CONTINUAR', false); ctx.dica('Toque em uma linha do código'); ctx.foco('linhas');
 }
 
 /* ---------- 10. usar: brincar com a página pronta ---------- */
 function telaUsar(area, t, ctx) {
   area.innerHTML = pedido(t) + `<div class="bancada">${zonaCodigo(t, `<pre class="codigo">${linhasHTML(t.codigo, t.lang)}</pre>`)}${ponte}${zonaPagina()}</div>`;
   let n = 0, feito = false;
-  const fim = () => { if (!feito) { feito = true; setTimeout(() => ctx.acerto(t.ok), v.viva ? 900 : 300); } };
+  const fim = () => { if (!feito) { feito = true; ctx.foco(''); v.luz(null); setTimeout(() => ctx.acerto(t.ok), v.viva ? 900 : 300); } };
   const conta = area.querySelector('.z-pagina');
   const passo = () => { n++; som('clique'); conta.dataset.falta = Math.max(0, t.vezes - n); if (n >= t.vezes) fim(); };
   const v = visor(area, t, ctx, { aoClicar: (m) => { if (m.botao) passo(); }, aoNavegar: () => passo(), aoTocar: (e) => { if (t.botao && e.closest?.('button')) passo(); return false; } });
   v.mostra(t.codigo); ctx.botao('CONTINUAR', false); ctx.dica('Use a página como um visitante');
+  ctx.foco('pagina'); v.luz(v.viva || t.botao ? 'button' : 'a');
 }
 
 export const TELAS = { cena: telaCena, conceito: telaConceito, escolha: telaEscolha, lacuna: telaLacuna, montar: telaMontar, digitar: telaDigitar, mexer: telaMexer, apontar: telaApontar, linha: telaLinha, usar: telaUsar };
