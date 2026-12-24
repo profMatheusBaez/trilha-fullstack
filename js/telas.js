@@ -207,6 +207,7 @@ function telaMontar(area, t, ctx) {
   function pinta(errados = []) {
     vagas.innerHTML = postas.map((p, i) => `<div class="vaga ${p === null ? 'vazia' : ''} ${errados.includes(i) ? 'errada' : ''}" data-i="${i}">${p === null ? '&nbsp;' : `<button class="peca posta" data-p="${p}" style="margin-left:${recuo(linhaEm(p, i))}ch"><code>${realcar(pecas[p].v.trim(), t.lang)}</code></button>`}</div>`).join('');
     gav.innerHTML = pecas.map((p) => (postas.includes(p.i) ? '' : `<button class="peca" data-p="${p.i}"><code>${realcar(p.v.trim(), t.lang)}</code></button>`)).join('');
+    if (innerWidth <= 760 || innerHeight <= 520) vagas.querySelector('.vazia')?.scrollIntoView({ block: 'center' });
     const cod = postas.map((p, i) => (p === null ? null : linhaEm(p, i))).filter((l) => l !== null).join('\n');
     if (t.lang !== 'js') v.mostra(cod);
     ctx.botao('VERIFICAR', postas.every((p) => p !== null), verificar);

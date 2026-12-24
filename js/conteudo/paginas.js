@@ -6,13 +6,13 @@ export const HTML = {
   titulo: h1, texto: h1 + '\n' + p, lista: h1 + '\n' + p + '\n' + lista,
   completa: [h1, foto, p, lista, link].join('\n'), curta: [h1, foto, p, link].join('\n'),
   viva: `${h1}\n${foto}\n<p id="fala">...</p>\n<button onclick="fazerCarinho()">Fazer carinho</button>`,
-  bola: `${h1}\n<p id="fala">...</p>\n<button onclick="jogarBola()">Jogar bola</button>`,
+  bola: `${h1}\n<p id="fala"></p>\n<button onclick="jogarBola()">Jogar bola</button>`,
 };
 export const CSS = {
   cor: 'body {\n  background-color: #fff3d6;\n}\nh1 {\n  color: tomato;\n}',
   texto: 'body {\n  background-color: #fff3d6;\n  font-family: Verdana;\n  text-align: center;\n}\nh1 {\n  color: tomato;\n  font-size: 44px;\n}',
 };
-CSS.caixa = CSS.texto + '\nimg {\n  border: 6px solid tomato;\n  border-radius: 20px;\n}\na, button {\n  display: inline-block;\n  background-color: teal;\n  color: white;\n  padding: 12px 24px;\n  border: 0;\n  border-radius: 20px;\n  text-decoration: none;\n}\n#fala {\n  font-size: 28px;\n  font-weight: bold;\n  margin: 14px 0;\n}\nul {\n  list-style: none;\n  padding: 0;\n}';
+CSS.caixa = CSS.texto + '\nimg {\n  border: 6px solid tomato;\n  border-radius: 20px;\n}\na, button {\n  display: inline-block;\n  background-color: teal;\n  color: white;\n  padding: 12px 24px;\n  border: 0;\n  border-radius: 20px;\n  text-decoration: none;\n}\n#fala {\n  min-height: 34px;\n  font-size: 28px;\n  font-weight: bold;\n  margin: 14px 0;\n}\nul {\n  list-style: none;\n  padding: 0;\n}';
 /* páginas para onde os links levam */
 export const OUTRAS_PAGINAS = {
   'adotar.html': '<h1>Adotar o Pipoca</h1><img src="pipoca.png"><p>Venha conhecer o Pipoca na escola!</p>',
