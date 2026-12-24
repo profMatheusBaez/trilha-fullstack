@@ -1,0 +1,124 @@
+/* Jogador automático: joga todas as fases como um aluno (errando uma vez antes de acertar),
+ * tira prints e falha se houver erro no console, arquivo faltando ou tela que não cabe.
+ * Uso: node tests/jogador.mjs [url] [pasta-de-prints] [pc|cel|cel2] [html|css|js|html1…]
+ * Precisa do Playwright (PW=/caminho/do/playwright). */
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+globalThis.matchMedia = () => ({ matches: false });
+const { MODULOS } = await import('../js/conteudo/modulos.js');
+const require = createRequire(import.meta.url);
+const pw = require(process.env.PW || 'playwright');
+const [URL_ = 'http://localhost:8110/', PASTA = 'prints', DISP = 'pc', SO = ''] = process.argv.slice(2);
+const VP = { pc: { width: 1920, height: 1080 }, cel: { width: 390, height: 844 }, cel2: { width: 414, height: 896 } }[DISP];
+const toque = DISP !== 'pc';
+const b = await pw.chromium.launch();
+const cx = await b.newContext({ viewport: VP, hasTouch: toque, isMobile: toque });
+const p = await cx.newPage(), cdp = await cx.newCDPSession(p);
+const falhas = []; let onde = 'início';
+const anota = (m) => { falhas.push(`${onde}: ${m}`); console.log('FALHA', onde, m); };
+/* imagem com nome errado (de propósito em uma fase) e o próprio Playwright tentando entrar no iframe sem scripts não contam */
+const IGNORA = /data:,|ERR_INVALID_URL|Blocked script execution in 'about:srcdoc'/;
+p.on('console', (m) => { if (m.type() === 'error' && !IGNORA.test(m.text())) anota('console ' + m.text()); });
+p.on('pageerror', (e) => anota('erro ' + e.message));
+p.on('response', (r) => { if (r.status() >= 400) anota(r.status() + ' ' + r.url()); });
+mkdirSync(`${PASTA}/${DISP}`, { recursive: true });
+const print = (n) => p.screenshot({ path: `${PASTA}/${DISP}/${n}.png` });
+const espera = (ms) => p.waitForTimeout(ms);
+const acha = (s) => p.locator(s);
+const bater = async (l) => (toque ? l.tap() : l.click());
+const principal = () => bater(acha('.rodape .principal:not([disabled])'));
+const certo = () => p.waitForSelector('.rodape.certo', { timeout: 15000 });
+const errado = async () => { await p.waitForSelector('.rodape.errado', { timeout: 8000 }); await principal(); };
+const pagina = () => p.frameLocator('.z-pagina:not(.meta) .navegador iframe');
+
+/* nada pode vazar da tela nem ficar cortado */
+async function medir() {
+  const r = await p.evaluate(() => {
+    const ruim = [], L = innerWidth;
+    if (document.documentElement.scrollWidth > L + 1) ruim.push('a página rola para o lado');
+    for (const e of document.querySelectorAll('.principal,.opcao,.peca,.zona-nome,.pedido h1,.slide dd,.legenda,.ana code')) {
+      const q = e.getBoundingClientRect(); if (!q.width) continue;
+      if (q.left < -1 || q.right > L + 1) ruim.push('fora da tela: ' + (e.textContent || '').trim().slice(0, 30));
+      if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') ruim.push('texto cortado: ' + e.textContent.trim().slice(0, 30));
+    }
+    for (const s of ['.gaveta', '.controle', '.opcoes']) { const e = document.querySelector(s); if (e?.children.length && innerWidth > 1000 && e.getBoundingClientRect().bottom > document.querySelector('.rodape').getBoundingClientRect().top + 1) ruim.push(s + ' atrás do rodapé'); }
+    const n = document.querySelector('.area .z-pagina:not(.meta) .nav-tela'); if (n && n.clientHeight < 90) ruim.push('página muito baixa: ' + n.clientHeight);
+    const c = document.querySelector('.area .z-codigo .codigo'); if (c && c.clientHeight < 60) ruim.push('código muito baixo: ' + c.clientHeight);
+    return ruim;
+  });
+  r.forEach(anota);
+}
+const jeitos = {
+  async cena(t) { for (let i = 1; i < t.passos.length; i++) { await principal(); await espera(60); } if (t.passos.length > 1) { await espera(500); await print(onde + '-fim'); } await principal(); },
+  async conceito() { await principal(); },
+  async escolha(t) {
+    const cls = async (certa) => { const n = await acha('.opcao').count(); for (let i = 0; i < n; i++) { await bater(acha('.opcao').nth(i)); await principal(); const ok = await p.evaluate(() => document.querySelector('.rodape').classList.contains('certo')); if (ok) return i; await errado(); } anota('nenhuma opção certa'); };
+    await cls(); await certo(); await print(onde + '-certo'); await principal();
+  },
+  async lacuna(t) {
+    const certas = [...t.codigo.matchAll(/\[\[(.+?)\]\]/g)].map((m) => m[1].split('|'));
+    for (const [i, o] of certas.entries()) {
+      const peca = (v) => acha('.gaveta .peca').filter({ has: p.locator('code', { hasText: new RegExp('^' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }) }).first();
+      if (i === 0 && o[1]) { await bater(peca(o[1])); if (!(await acha('.balao').count())) anota('erro sem dica'); await espera(80); await print(onde + '-dica'); }
+      await bater(peca(o[0])); await espera(60);
+    }
+    await certo(); await print(onde + '-certo'); await principal();
+  },
+  async montar(t) {
+    const por = async (l, arrasta) => {
+      const k = await p.evaluate((l) => [...document.querySelectorAll('.gaveta .peca')].findIndex((e) => e.textContent === l), l.trim());
+      if (k < 0) return anota('peça não achada: ' + l);
+      const peca = acha('.gaveta .peca').nth(k);
+      if (!arrasta) return bater(peca);
+      const a = await peca.boundingBox(), v = await acha('.vaga.vazia').first().boundingBox();
+      /* arrasta direto pelo Chrome: o mouse do Playwright trava em páginas com iframe sem scripts */
+      const rato = (type, x, y, buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+      const [x0, y0, x1, y1] = [a.x + 20, a.y + 12, v.x + 60, v.y + 20];
+      await rato('mousePressed', x0, y0, 1); for (let i = 1; i <= 6; i++) await rato('mouseMoved', x0 + (x1 - x0) * i / 6, y0 + (y1 - y0) * i / 6, 1); await rato('mouseReleased', x1, y1, 0);
+    };
+    if (t.linhas.length > 1) { for (const l of [...t.linhas].reverse()) await por(l); await principal(); await errado(); for (let i = await acha('.vaga .peca').count(); i > 0; i--) await bater(acha('.vaga .peca').first()); }
+    for (const [i, l] of t.linhas.entries()) { await por(l, !toque && i === 0); await espera(50); }
+    await principal(); await certo(); await print(onde + '-certo'); await principal();
+  },
+  async digitar(t) {
+    await principal(); await errado(); await principal(); await p.waitForSelector('.socorro:not([hidden])', { timeout: 8000 }); await bater(acha('.socorro')); await espera(60); await print(onde + '-socorro');
+    await acha('#codigo-aluno').fill(''); await acha('#codigo-aluno').pressSequentially(t.solucao, { delay: 0 });
+    await espera(200); await principal(); await certo(); await espera(150); await print(onde + '-certo'); await principal();
+  },
+  async mexer(t) {
+    const c = t.controle, vivo = t.lang === 'js';
+    if (c.tipo === 'slider') { const alvo = [c.max, 8].find((v) => t.alvo(v)); await acha('.controle input').evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }, alvo); }
+    else { let n = 0; for (const o of c.ops) { if (o === c.ini || (t.alvo && !t.alvo(o))) continue; await bater(acha(`.controle .peca[data-v="${o}"]`)); if (t.alvo || ++n === 2) break; } }
+    if (vivo) { await espera(300); await print(onde + '-pedir'); await bater(pagina().locator('button')); }
+    await certo(); await print(onde + '-certo'); await principal();
+  },
+  async apontar(t) { await espera(200); await bater(pagina().locator(t.alvo).first()); await certo(); await print(onde + '-certo'); await principal(); },
+  async linha(t) { const L = acha('.tocavel .linha'); await bater(L.nth(t.certa ? 0 : 1)); await errado(); await bater(L.nth(t.certa)); await certo(); await espera(100); await print(onde + '-certo'); await principal(); },
+  async usar(t) { await espera(250); for (let i = 0; i < t.vezes; i++) { await bater(pagina().locator(t.lang === 'js' || t.botao ? 'button' : 'a').first()); await espera(180); } await certo(); await print(onde + '-certo'); await principal(); },
+};
+
+await p.goto(URL_); await espera(500);
+await print('home'); await p.screenshot({ path: `${PASTA}/${DISP}/home-toda.png`, fullPage: true }); await medir();
+await p.evaluate(() => localStorage.setItem('webedu-professor', 'true')); await p.reload();
+let n = 0;
+for (const m of MODULOS) {
+  if (SO && !SO.startsWith(m.id)) continue;
+  onde = 'mapa-' + m.id; await p.goto(URL_ + '#modulo-' + m.id); await espera(400); await print(onde); await medir();
+  for (const u of m.unidades) {
+    if (SO && SO !== m.id && SO !== u.id) continue;
+    for (const [i, f] of u.fases.entries()) {
+      await p.goto(URL_ + `#fase-${u.id}-${i}`);
+      for (const [k, t] of f.telas.entries()) {
+        onde = `${u.id}-f${i + 1}-t${k + 1}-${t.tipo}`;
+        try {
+          await p.waitForSelector(`.area.t-${t.tipo}[data-t="${k}"]`, { timeout: 5000 });
+          await espera(t.tipo === 'conceito' ? 1300 : 550); await print(onde); await medir(); await jeitos[t.tipo](t); n++;
+        } catch (e) { anota(e.message.split('\n')[0]); await print('FALHA-' + onde).catch(() => {}); break; }
+      }
+      if (i === 4 || i === 0) { onde = `${u.id}-f${i + 1}-fim`; await p.waitForSelector('.t-fim', { timeout: 4000 }).then(() => espera(500)).then(() => print(onde)).catch(() => anota('a fase não terminou')); }
+    }
+  }
+}
+await b.close();
+console.log(`${DISP} ${SO || 'tudo'}: ${n} telas jogadas, ${falhas.length} falhas`);
+process.exit(falhas.length ? 1 : 0);

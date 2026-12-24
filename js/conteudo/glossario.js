@@ -1,0 +1,21 @@
+/* glossario.js — palavras técnicas com o sentido simples (toque na palavra sublinhada) */
+export const GLOSSARIO = {
+  'código': 'Texto com instruções que o computador consegue seguir.',
+  'navegador': 'O programa que abre sites. Chrome, Edge, Firefox e Safari são navegadores.',
+  'tag': 'Etiqueta escrita entre `<` e `>`. Ela diz o que cada parte da página é.',
+  'elemento': 'A tag que abre, o conteúdo e a tag que fecha, tudo junto.',
+  'atributo': 'Uma informação extra dentro da tag, como `src="pipoca.png"`.',
+  'link': 'Um texto que leva para outra página quando você toca nele.',
+  'arquivo': 'Uma coisa guardada no computador com um nome: uma foto, um texto, uma página.',
+  'seletor': 'A parte do CSS que diz quem vai mudar.',
+  'propriedade': 'O que vai mudar: cor, tamanho, borda…',
+  'valor': 'Como vai ficar: a cor escolhida, o tamanho escolhido…',
+  'px': 'Pixel: cada pontinho de luz da tela.',
+  'classe': 'Um nome de grupo. Todo elemento com essa classe recebe o mesmo visual.',
+  'evento': 'Algo que acontece na página, como um clique.',
+  'função': 'Um grupo de comandos com nome. Ela só roda quando é chamada.',
+  'variável': 'Uma caixa com nome que guarda um valor.',
+  'condição': 'Uma pergunta que só tem duas respostas: verdadeiro ou falso.',
+  'repetição': 'Um jeito de fazer o mesmo comando várias vezes.',
+  'id': 'Um nome único para achar um elemento na página.',
+};
