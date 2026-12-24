@@ -88,6 +88,7 @@ export const cachorro = (op, vb = '-120 -260 240 275') => svg(pipoca(op), vb, 'a
 /* ---------- ícones (mesmo traço em todo o app) ---------- */
 const I = (d, op = '') => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${op}>${d}</svg>`;
 export const ICONES = {
+  lampada: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulbo" d="M12 3a6.5 6.5 0 0 0-4 11.6c.8.7 1.2 1.5 1.2 2.4h5.6c0-.9.4-1.7 1.2-2.4A6.5 6.5 0 0 0 12 3z"/><path d="M10 20.5h4"/></svg>',
   olho: I('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   mao: I('<path d="M8 13V5a1.7 1.7 0 0 1 3.4 0v6m0-1.5a1.7 1.7 0 0 1 3.4 0V12m0-1a1.7 1.7 0 0 1 3.4 0v4c0 4-2.5 6-6 6-3 0-4.500-1.500-6-4l-2.300-3.500a1.600 1.600 0 0 1 2.600-1.900L8 13"/>'),
   varie: I('<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>'),

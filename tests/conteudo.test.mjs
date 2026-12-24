@@ -39,7 +39,7 @@ test('as respostas certas passam e o código inicial não', () => {
     }
     if (t.tipo === 'lacuna') { correto(t.lang, cheio(t.codigo), onde); const n = t.codigo.match(/\[\[/g).length; if (t.dicas) assert.equal(t.dicas.length, n, onde + ': uma dica por lacuna'); }
     if (t.tipo === 'montar') { correto(t.lang, t.linhas.join('\n'), onde); assert.ok(t.erro, onde); }
-    if (t.tipo === 'linha') { correto(t.lang, t.conserto, onde); assert.notEqual(t.codigo.split('\n')[t.certa], t.conserto.split('\n')[t.certa], onde); }
+    if (t.tipo === 'linha') { correto(t.lang, t.conserto, onde); assert.notEqual(t.codigo.split('\n')[t.certa], t.conserto.split('\n')[t.certa], onde); assert.ok(t.onde?.[1] && t.codigo.split('\n')[t.certa].includes(t.onde[0]), onde + ': falta dizer onde está o erro'); }
     if (t.tipo === 'escolha') { assert.ok(t.erro, onde); assert.equal(new Set(t.ops.map((o) => JSON.stringify(o))).size, t.ops.length, onde); }
     if (t.tipo === 'mexer') { const c = t.controle; if (t.alvo) { assert.ok(!t.alvo(c.ini), onde); assert.ok(c.ops ? c.ops.some((o) => t.alvo(o)) : t.alvo(c.max) || t.alvo(8), onde); } }
     if (t.pagina?.html) assert.equal(erroHTML(compor({ ...t, lang: 'css' }, '').html), null, onde);

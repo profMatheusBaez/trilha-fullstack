@@ -17,6 +17,7 @@ Cada módulo tem 4 unidades de 5 fases (20 aulas curtas): Conheça, Faça igual,
 ## Para o professor
 
 - Na home, marque **Modo professor: liberar todas as fases** para abrir qualquer aula.
+- O botão **Assistência** (lâmpada), no alto de cada trilha, vem ligado. Ele mostra onde está o erro, acende a resposta certa depois de uma tentativa errada e oferece um exemplo nas telas de escrever. Cada trilha guarda a sua escolha.
 - O progresso fica salvo no navegador de cada computador. Não há cadastro nem envio de dados.
 - Depois da primeira visita, o jogo abre sem internet e pode ser instalado na tela inicial.
 

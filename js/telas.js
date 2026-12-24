@@ -101,6 +101,23 @@ async function acenderLinhas(area, linhas = [], desloca = 0) {
   }
 }
 
+/* Ajuda ligada: acende um elemento só, o certo. */
+function apontarCerta(area, e, ctx) {
+  area.querySelectorAll('.ajuda-aqui').forEach((x) => x.classList.remove('ajuda-aqui'));
+  if (!e) return false;
+  e.classList.add('ajuda-aqui'); ctx.foco('certa'); e.scrollIntoView({ block: 'nearest' }); return true;
+}
+/* sublinha o trecho errado dentro da linha, sem mexer nas cores */
+function sublinhar(linha, trecho) {
+  const ini = linha.textContent.lastIndexOf(trecho), fim = ini + trecho.length, nos = [];
+  const w = document.createTreeWalker(linha, NodeFilter.SHOW_TEXT); let n, p = 0;
+  while ((n = w.nextNode())) { nos.push([n, p]); p += n.length; }
+  for (const [no, q] of nos) {
+    const a = Math.max(ini, q) - q, b = Math.min(fim, q + no.length) - q; if (a >= b) continue;
+    const r = document.createRange(); r.setStart(no, a); r.setEnd(no, b); r.surroundContents(el('<u class="trecho-errado"></u>'));
+  }
+}
+
 /* ---------- 1. cena: história em passos ---------- */
 function telaCena(area, t, ctx) {
   let n = 0;
@@ -147,13 +164,15 @@ function telaEscolha(area, t, ctx) {
   if (t.mostra) { const v = visor(area, { ...t, lang: 'html', pagina: { css: t.mostra.css } }, ctx); v.mostra(t.mostra.html); if (t.destaque) v.pronto().then(() => setTimeout(() => v.acender(t.destaque), 60)); }
   const bs = [...area.querySelectorAll('.opcao')];
   if (fmt === 'pagina') bs.forEach((b, i) => { const pg = typeof ops[i][0] === 'string' ? { html: ops[i][0] } : ops[i][0]; criarPagina(b.querySelector('.mini'), { mini: true }).mostrar(pg); b.setAttribute('aria-label', 'Página da opção'); });
-  let sel = -1;
+  let sel = -1, errou = false;
+  const guiar = () => { if (!(errou && ctx.ajuda() && apontarCerta(area, bs.find((_, i) => ops[i][1] === 0), ctx))) { apontarCerta(area, null, ctx); ctx.foco('opcoes'); } };
+  ctx.mudouAjuda = () => { if (sel < 0) guiar(); };
   const marcar = (i) => {
     if (ctx.travado()) return;
     sel = i; som('clique'); bs.forEach((b, k) => b.classList.toggle('sel', k === i)); ctx.foco('botao');
     ctx.botao('VERIFICAR', true, () => {
       if (ops[sel][1] === 0) { bs[sel].classList.add('certa'); ctx.acerto(t.ok); }
-      else { bs[sel].classList.add('errada'); ctx.erro(t.erro, () => { bs.forEach((b) => b.classList.remove('sel', 'errada')); ctx.botao('VERIFICAR', false); ctx.foco('opcoes'); }); }
+      else { errou = true; bs[sel].classList.add('errada'); ctx.erro(t.erro, () => { bs.forEach((b) => b.classList.remove('sel', 'errada')); ctx.botao('VERIFICAR', false); sel = -1; guiar(); }); }
     });
   };
   bs.forEach((b, i) => { b.onclick = () => marcar(i); });
@@ -169,7 +188,7 @@ function telaLacuna(area, t, ctx) {
   area.innerHTML = pedido(t) + `<div class="bancada">${zonaCodigo(t, '<pre class="codigo"></pre>')}${ponte}${zonaPagina()}</div><div class="gaveta"></div>`;
   const pre = area.querySelector('pre'), gav = area.querySelector('.gaveta');
   const v = visor(area, t, ctx);
-  let k = 0;
+  let k = 0, errou = false;
   const pinta = () => {
     pre.innerHTML = linhasHTML(cheio(k), t.lang).replace(/[\uE000-\uE0FF]/g, (c) => { const i = c.charCodeAt(0) - 0xE000; return `<span class="lacuna ${i === k ? 'agora' : ''}">${i === k ? '?' : ' '}</span>`; });
     pre.querySelector('.lacuna.agora')?.scrollIntoView({ block: innerWidth <= 760 || innerHeight <= 520 ? 'center' : 'nearest' });
@@ -179,9 +198,12 @@ function telaLacuna(area, t, ctx) {
     gav.querySelectorAll('.peca').forEach((b) => { b.onclick = () => tentar(b); });
     if (t.mao && k === 0) setTimeout(() => { const b = [...gav.children].find((p) => p.dataset.v === slots[0][0]); if (b?.isConnected && k === 0) maoFantasma(b, pre.querySelector('.agora')); }, 500);
   };
+  const guiar = () => { if (!(errou && ctx.ajuda() && apontarCerta(area, [...gav.children].find((p) => p.dataset.v === slots[k]?.[0]), ctx))) { apontarCerta(area, null, ctx); ctx.foco('gaveta'); } };
+  ctx.mudouAjuda = () => { if (k < slots.length) guiar(); };
   const tentar = (b) => {
     if (ctx.travado()) return;
-    if (b.dataset.v === slots[k][0]) { som('encaixe'); tirarBalao(); k++; pinta(); return; }
+    if (b.dataset.v === slots[k][0]) { som('encaixe'); tirarBalao(); k++; errou = false; if (k < slots.length) ctx.foco('gaveta'); pinta(); return; }
+    errou = true; guiar();
     som('erro'); b.classList.remove('treme'); void b.offsetWidth; b.classList.add('treme');
     balao(pre.querySelector('.agora'), [].concat(t.dicas || t.dica || 'Olhe o que vem antes e depois do espaço.')[Math.min(k, [].concat(t.dicas || t.dica || '').length - 1)]);
   };
@@ -198,6 +220,7 @@ function telaMontar(area, t, ctx) {
   const N = t.linhas.length;
   const pecas = embaralhar([...t.linhas, ...(t.extras || [])], t.instr + t.linhas[0], false).map(([v], i) => ({ v, i }));
   const postas = Array(N).fill(null);
+  let errou = false;
   area.innerHTML = pedido(t) + `<div class="bancada">${zonaCodigo(t, '<div class="codigo vagas"></div>')}${ponte}${zonaPagina()}</div><div class="gaveta"></div>`;
   const vagas = area.querySelector('.vagas'), gav = area.querySelector('.gaveta');
   const v = visor(area, t, ctx);
@@ -212,7 +235,11 @@ function telaMontar(area, t, ctx) {
     if (t.lang !== 'js') v.mostra(cod);
     const cheia = postas.every((p) => p !== null);
     ctx.botao('VERIFICAR', cheia, verificar); ctx.foco(cheia ? 'botao' : 'gaveta');
+    /* depois de um erro, a ajuda mostra a próxima peça */
+    const vazia = postas.indexOf(null);
+    if (errou && !errados.length && !cheia && ctx.ajuda()) apontarCerta(area, [...gav.children].find((b) => pecas[+b.dataset.p].v.trim() === t.linhas[vazia].trim()), ctx);
   }
+  ctx.mudouAjuda = () => { if (!ctx.travado()) pinta(); };
   const por = (p, i) => { const antes = postas.indexOf(p); if (antes >= 0) postas[antes] = null; if (i >= 0) { postas[i] = p; som('encaixe'); } else som('tique'); tirarBalao(); pinta(); };
   const alvoDe = (e) => { const c = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList?.contains('vaga')); return c ? +c.dataset.i : -1; };
   /* arrastar ou só tocar: os dois funcionam, no mouse e no dedo */
@@ -238,7 +265,7 @@ function telaMontar(area, t, ctx) {
   area.addEventListener('click', (e) => { const b = e.target.closest('.peca'); if (!b || e.detail || ctx.travado()) return; const p = +b.dataset.p; por(p, postas.includes(p) ? -1 : postas.indexOf(null)); });
   async function verificar() {
     const fora = t.linhas.map((l, i) => (pecas[postas[i]].v.trim() === l.trim() ? -1 : i)).filter((i) => i >= 0);
-    if (fora.length) { pinta(fora); ctx.erro(t.erro, () => { fora.forEach((i) => { postas[i] = null; }); pinta(); }); return; }
+    if (fora.length) { errou = true; pinta(fora); ctx.erro(t.erro, () => { fora.forEach((i) => { postas[i] = null; }); pinta(); }); return; }
     if (t.lang === 'js') { ctx.ocupado('TESTANDO…'); ctx.foco(''); await v.mostra(t.linhas.join('\n')); for (let i = 0; i < (t.clicar || 0); i++) { await espera(500); await v.clicar(); } }
     ctx.acerto(t.ok);
   }
@@ -377,12 +404,15 @@ function telaDigitar(area, t, ctx) {
     area.querySelector('.exemplo')?.remove();
     const tem = ini.split('\n').map((l) => l.trim()), faltam = t.solucao.split('\n').filter((l) => { const k = tem.indexOf(l.trim()); if (k >= 0) tem.splice(k, 1); return k < 0; });
     area.querySelector('.bancada').before(el(`<div class="exemplo"><b>Um jeito certo:</b><pre>${faltam.map((l) => realcar(l.trim(), t.lang)).join('\n')}</pre></div>`));
-    area.querySelector('.exemplo').scrollIntoView({ block: 'nearest' }); cx.focus({ preventScroll: true });
+    area.querySelector('.exemplo').scrollIntoView({ block: 'nearest' }); cx.focus({ preventScroll: true }); marcar();
   };
+  /* com a ajuda ligada, o exemplo está sempre à mão e aparece sozinho depois de um erro */
+  const oferecer = () => ctx.socorro(ctx.ajuda() && !area.querySelector('.exemplo') ? 'VER EXEMPLO' : '', exemplo);
+  ctx.mudouAjuda = () => { if (!ctx.travado()) oferecer(); };
   const falha = (msg) => {
     erros++;
-    clearTimeout(pausa); ctx.foco('editor'); ctx.erro(msg, () => { cx.focus(); });
-    if (erros >= 2) ctx.socorro('VER UM EXEMPLO', exemplo);
+    clearTimeout(pausa); ctx.foco('editor'); ctx.erro(msg, () => { cx.focus(); if (ctx.ajuda()) exemplo(); });
+    if (erros >= 2 && !ctx.ajuda()) ctx.socorro('VER EXEMPLO', exemplo);
   };
   const verificar = async () => {
     tirarBalao(); clearTimeout(pausa);
@@ -401,7 +431,7 @@ function telaDigitar(area, t, ctx) {
     ctx.acerto(t.ok);
   };
   ctx.botao(t.lang === 'js' ? 'TESTAR' : 'VERIFICAR', true, verificar);
-  ctx.dica('Escreva no quadro escuro'); ctx.foco('editor');
+  ctx.dica('Escreva no quadro escuro'); ctx.foco('editor'); oferecer();
 }
 
 /* ---------- 7. mexer: mudar um valor e ver a página mudar ---------- */
@@ -421,7 +451,14 @@ function telaMexer(area, t, ctx) {
     const o = area.querySelector('output'); if (o) o.textContent = val + (c.un || '');
     area.querySelectorAll('.controle .peca').forEach((b) => b.classList.toggle('sel', b.dataset.v === String(val)));
   };
-  const confere = () => { if (feito) return; if (v.viva) { v.luz(serve() ? 'button' : null); ctx.foco(serve() ? 'pagina' : foco); } if (!serve()) return; if (v.viva) { balao(area.querySelector('.z-pagina .nav-topo'), 'Agora toque no botão da página.', true); return; } feito = true; ctx.acerto(t.ok); };
+  const confere = () => { if (feito) return; if (v.viva) { v.luz(serve() ? 'button' : null); ctx.foco(serve() ? 'pagina' : foco); } if (!serve()) { guiar(); return; } if (v.viva) { balao(area.querySelector('.z-pagina .nav-topo'), 'Agora toque no botão da página.', true); return; } feito = true; ctx.acerto(t.ok); };
+  /* não era esse valor: a ajuda acende o certo */
+  const guiar = () => {
+    if (!t.alvo || !ctx.ajuda()) return;
+    if (r) { let x = c.min; while (x <= c.max && !t.alvo(x)) x += c.passo || 1; if (x <= c.max) balao(r, `Tente \`${x}${c.un || ''}\``, true); }
+    else apontarCerta(area, [...area.querySelectorAll('.controle .peca')].find((b) => t.alvo(b.dataset.v)), ctx);
+  };
+  ctx.mudouAjuda = () => { if (!feito && !serve()) { apontarCerta(area, null, ctx); ctx.foco(foco); if (vezes) guiar(); } };
   const r = area.querySelector('input');
   if (r) { r.addEventListener('input', () => { val = +r.value; tirarBalao(); som('tique'); pinta(); }); r.addEventListener('change', () => { vezes++; confere(); }); }
   area.querySelectorAll('.controle .peca').forEach((b) => { b.onclick = () => { if (b.dataset.v !== String(val)) vezes++; val = b.dataset.v; som('clique'); tirarBalao(); pinta(); confere(); }; });
@@ -436,9 +473,10 @@ function telaApontar(area, t, ctx) {
   let feito = false;
   const v = visor(area, t, ctx, { aoTocar: (e) => {
     if (feito || ctx.travado()) return true;
-    if (e.closest?.(t.alvo)) { feito = true; v.acender(t.alvo); ctx.acerto(t.ok); } else if (e !== v.doc().body && e !== v.doc().documentElement) ctx.erro(t.erro);
+    if (e.closest?.(t.alvo)) { feito = true; v.luz(null); v.acender(t.alvo); ctx.acerto(t.ok); } else if (e !== v.doc().body && e !== v.doc().documentElement) ctx.erro(t.erro, () => { if (ctx.ajuda()) v.luz(t.alvo); });
     return true;
   } });
+  ctx.mudouAjuda = () => { if (!ctx.ajuda()) v.luz(null); };
   v.mostra(t.codigo); ctx.botao('CONTINUAR', false); ctx.dica('Toque direto na página'); ctx.foco('pagina');
 }
 
@@ -454,13 +492,23 @@ function telaLinha(area, t, ctx) {
     const tocar = async () => {
       if (feito || ctx.travado() || !l.textContent.trim()) return;
       if (i !== t.certa) { l.classList.add('errada'); ctx.erro(t.erro, () => l.classList.remove('errada')); return; }
-      feito = true; ctx.foco(''); l.classList.add('certa'); som('encaixe');
+      feito = true; ctx.foco(''); l.classList.remove('ajuda-aqui'); l.classList.add('certa'); som('encaixe');
       if (t.conserto) { await espera(350); caixa.innerHTML = linhasHTML(t.conserto, t.lang); caixa.children[t.depois ?? t.certa]?.classList.add('certa'); await v.mostra(t.conserto); if (t.clicar && v.viva) { await espera(300); await v.clicar(); } }
       ctx.acerto(t.ok);
     };
     l.onclick = tocar; l.onkeydown = (e) => { if (e.key === ' ') { e.preventDefault(); tocar(); } };
   });
-  ligar(); ctx.botao('CONTINUAR', false); ctx.dica('Toque em uma linha do código'); ctx.foco('linhas');
+  /* com a ajuda, o erro já vem mostrado: a linha pulsa, o trecho fica sublinhado e o balão explica */
+  const guiar = () => {
+    if (feito) return;
+    caixa.innerHTML = linhasHTML(t.codigo, t.lang); ligar(); ctx.foco('linhas');
+    if (!ctx.ajuda()) return;
+    const l = caixa.children[t.certa]; sublinhar(l, t.onde[0]);
+    l.after(el(`<p class="dica-escreve">${md('**O erro está aqui.** ' + t.onde[1] + ' Toque na linha para consertar.')}</p>`));
+    apontarCerta(area, l, ctx); l.nextElementSibling.scrollIntoView({ block: 'nearest' });
+  };
+  ctx.mudouAjuda = guiar;
+  ctx.botao('CONTINUAR', false); ctx.dica('Toque em uma linha do código'); guiar();
 }
 
 /* ---------- 10. usar: brincar com a página pronta ---------- */

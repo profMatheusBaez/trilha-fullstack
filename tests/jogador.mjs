@@ -1,6 +1,7 @@
 /* Jogador automático: joga todas as fases como um aluno (errando uma vez antes de acertar),
  * tira prints e falha se houver erro no console, arquivo faltando ou tela que não cabe.
  * Uso: node tests/jogador.mjs [url] [pasta-de-prints] [pc|cel|cel2|iphone] [html|css|js|html1…]
+ * AJUDA=0 joga com a ajuda das trilhas desligada.
  * Precisa do Playwright (PW=/caminho/do/playwright). */
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -11,7 +12,7 @@ const require = createRequire(import.meta.url);
 const pw = require(process.env.PW || 'playwright');
 const [URL_ = 'http://localhost:8110/', PASTA = 'prints', DISP = 'pc', SO = ''] = process.argv.slice(2);
 const VP = { pc: { width: 1920, height: 1080 }, cel: { width: 390, height: 844 }, cel2: { width: 414, height: 896 }, iphone: { width: 390, height: 664 } }[DISP];
-const toque = DISP !== 'pc';
+const toque = DISP !== 'pc', AJUDA = process.env.AJUDA !== '0';
 const b = await pw.chromium.launch();
 const cx = await b.newContext({ viewport: VP, hasTouch: toque, isMobile: toque });
 const p = await cx.newPage(), cdp = await cx.newCDPSession(p);
@@ -29,8 +30,13 @@ const acha = (s) => p.locator(s);
 const bater = async (l) => (toque ? l.tap() : l.click());
 /* todo toque certo tem de estar aceso ("toque aqui") */
 const tocar = async (l) => {
-  /* opção entre várias: quem pisca é o enunciado */
-  if (!(await l.evaluate((e) => getComputedStyle(e.matches('.opcao,.peca,.linha') ? document.querySelector('.pedido h1') : e).animationName === (e.matches('.opcao,.peca,.linha') ? 'pisca-pedido' : 'toque-aqui')))) anota('toque sem destaque: ' + (await l.textContent()).trim().slice(0, 30));
+  /* resposta mostrada pela ajuda: ela pulsa. Opção entre várias: quem pisca é o enunciado */
+  const ok = await l.evaluate((e) => {
+    const anima = (x) => getComputedStyle(x).animationName, varias = e.matches('.opcao,.peca,.linha');
+    if (varias && document.querySelector('[data-foco=certa]')) return e.classList.contains('ajuda-aqui') && anima(e) === 'toque-aqui';
+    return varias ? anima(document.querySelector('.pedido h1')) === 'pisca-pedido' : anima(e) === 'toque-aqui';
+  });
+  if (!ok) anota('toque sem destaque: ' + (await l.textContent()).trim().slice(0, 30));
   await bater(l);
 };
 /* dentro da página: a zona está acesa e o alvo aparece inteiro, sem rolar */
@@ -62,6 +68,9 @@ async function medir() {
     for (const s of ['.gaveta', '.controle', '.opcoes']) { const e = document.querySelector(s); if (e?.children.length && innerWidth > 1000 && e.getBoundingClientRect().bottom > document.querySelector('.rodape').getBoundingClientRect().top + 1) ruim.push(s + ' atrás do rodapé'); }
     const n = document.querySelector('.area .z-pagina:not(.meta) .nav-tela'); if (n && n.clientHeight < 90) ruim.push('página muito baixa: ' + n.clientHeight);
     const c = document.querySelector('.area .z-codigo .codigo'); if (c && c.clientHeight < 60) ruim.push('código muito baixo: ' + c.clientHeight);
+    const barra = [...document.querySelectorAll('.topo > *, .jogo-topo > *')].map((e) => [e, e.getBoundingClientRect()]).filter(([, q]) => q.width);
+    barra.forEach(([e, q], i) => { if (i && q.left < barra[i - 1][1].right - 1 || q.right > L || e.scrollWidth > e.clientWidth + 2 && !e.matches('.onde')) ruim.push('barra do alto apertada: ' + e.className); });
+    const dc = document.querySelector('.tocavel .dica-escreve'); if (dc && dc.getBoundingClientRect().bottom > document.querySelector('.rodape').getBoundingClientRect().top + 1) ruim.push('balão do erro cortado');
     if (document.querySelector('.area[data-t]') && ![...document.querySelectorAll('.area *,.rodape *')].some((e) => /toque-aqui|pisca-pedido/.test(getComputedStyle(e).animationName))) ruim.push('nenhum destaque de onde tocar');
     return ruim;
   });
@@ -71,14 +80,16 @@ const jeitos = {
   async cena(t) { for (let i = 1; i < t.passos.length; i++) { await principal(); await espera(60); } if (t.passos.length > 1) { await espera(500); await print(onde + '-fim'); } await principal(); },
   async conceito() { await principal(); },
   async escolha(t) {
-    const cls = async (certa) => { const n = await acha('.opcao').count(); for (let i = 0; i < n; i++) { await tocar(acha('.opcao').nth(i)); await principal(); const ok = await p.evaluate(() => document.querySelector('.rodape').classList.contains('certo')); if (ok) return i; await errado(); } anota('nenhuma opção certa'); };
+    const cls = async (certa) => { const n = await acha('.opcao').count(); for (let i = 0; i < n; i++) { await tocar(acha('.opcao').nth(i)); await principal(); const ok = await p.evaluate(() => document.querySelector('.rodape').classList.contains('certo')); if (ok) return i; await errado();
+      const luz = acha('.opcao.ajuda-aqui'), tem = await luz.count(); if (tem !== (AJUDA ? 1 : 0)) anota('ajuda na escolha: ' + tem);
+      if (tem) { await print(onde + '-ajuda'); await tocar(luz); await principal(); return i; } } anota('nenhuma opção certa'); };
     await cls(); await certo(); await print(onde + '-certo'); await principal();
   },
   async lacuna(t) {
     const certas = [...t.codigo.matchAll(/\[\[(.+?)\]\]/g)].map((m) => m[1].split('|'));
     for (const [i, o] of certas.entries()) {
       const peca = (v) => acha('.gaveta .peca').filter({ has: p.locator('code', { hasText: new RegExp('^' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }) }).first();
-      if (i === 0 && o[1]) { await tocar(peca(o[1])); if (!(await acha('.balao').count())) anota('erro sem dica'); await espera(80); await print(onde + '-dica'); }
+      if (i === 0 && o[1]) { await tocar(peca(o[1])); if (!(await acha('.balao').count())) anota('erro sem dica'); if ((await acha('.gaveta .ajuda-aqui').count()) !== (AJUDA ? 1 : 0)) anota('ajuda na lacuna'); await espera(80); await print(onde + '-dica'); }
       await tocar(peca(o[0])); await espera(60);
     }
     await certo(); await print(onde + '-certo'); await principal();
@@ -95,13 +106,17 @@ const jeitos = {
       const [x0, y0, x1, y1] = [a.x + 20, a.y + 12, v.x + 60, v.y + 20];
       await rato('mousePressed', x0, y0, 1); for (let i = 1; i <= 6; i++) await rato('mouseMoved', x0 + (x1 - x0) * i / 6, y0 + (y1 - y0) * i / 6, 1); await rato('mouseReleased', x1, y1, 0);
     };
-    if (t.linhas.length > 1) { for (const l of [...t.linhas].reverse()) await por(l); await principal(); await errado(); for (let i = await acha('.vaga .peca').count(); i > 0; i--) await bater(acha('.vaga .peca').first()); }
+    if (t.linhas.length > 1) { for (const l of [...t.linhas].reverse()) await por(l); await principal(); await errado(); for (let i = await acha('.vaga .peca').count(); i > 0; i--) await bater(acha('.vaga .peca').first());
+      if ((await acha('.gaveta .ajuda-aqui').count()) !== (AJUDA ? 1 : 0)) anota('ajuda no montar'); }
     for (const [i, l] of t.linhas.entries()) { await por(l, !toque && i === 0); await espera(50); }
     await principal(); await certo(); await print(onde + '-certo'); await principal();
   },
   async digitar(t) {
     if (!(await p.evaluate(() => { const v = document.querySelector('.vao.agora'); if (!v) return document.querySelector('.editor.livre'); const a = v.getBoundingClientRect(), b = document.querySelector('.escreve').getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom; }))) anota('o espaço de escrever não aparece');
-    await semDestaque(); await errado(); await semDestaque(); await p.waitForSelector('.socorro:not([hidden])', { timeout: 8000 }); await bater(acha('.socorro')); await espera(60); await print(onde + '-socorro');
+    if (AJUDA !== await acha('.socorro').isVisible()) anota('botão de exemplo');
+    await semDestaque(); await errado();
+    if (!AJUDA) { if (await acha('.exemplo').count()) anota('exemplo com a ajuda desligada'); await semDestaque(); await p.waitForSelector('.socorro:not([hidden])', { timeout: 8000 }); await bater(acha('.socorro')); }
+    await acha('.exemplo').waitFor({ timeout: 3000 }); await espera(60); await print(onde + '-socorro');
     /* tenta estragar o que é travado e depois escreve em cada espaço */
     const cx = acha('#codigo-aluno'), { fixos } = lerVaos(t.inicial), valor = () => cx.inputValue();
     await cx.focus(); await p.keyboard.press('Control+Home'); await espera(30);
@@ -127,7 +142,7 @@ const jeitos = {
     await certo(); await print(onde + '-certo'); await principal();
   },
   async apontar(t) { await espera(200); await tocarPagina(t.alvo); await certo(); await print(onde + '-certo'); await principal(); },
-  async linha(t) { const L = acha('.tocavel .linha'); await tocar(L.nth(t.certa ? 0 : 1)); await errado(); await tocar(L.nth(t.certa)); await certo(); await espera(100); await print(onde + '-certo'); await principal(); },
+  async linha(t) { const L = acha('.tocavel .linha'); if ((await acha('.linha.ajuda-aqui .trecho-errado').count() > 0) !== AJUDA || (await acha('.tocavel .dica-escreve').count()) !== (AJUDA ? 1 : 0)) anota('ajuda na linha'); await bater(L.nth(t.certa ? 0 : 1)); await errado(); await tocar(L.nth(t.certa)); await certo(); await espera(100); await print(onde + '-certo'); await principal(); },
   async usar(t) { await espera(250); for (let i = 0; i < t.vezes; i++) { await tocarPagina(t.lang === 'js' || t.botao ? 'button' : 'a'); await espera(180); } await certo(); await print(onde + '-certo'); await principal(); },
 };
 
@@ -137,7 +152,10 @@ await p.evaluate(() => localStorage.setItem('webedu-professor', 'true')); await 
 let n = 0;
 for (const m of MODULOS) {
   if (SO && !SO.startsWith(m.id)) continue;
-  onde = 'mapa-' + m.id; await p.goto(URL_ + '#modulo-' + m.id); await espera(400); await print(onde); await medir();
+  onde = 'mapa-' + m.id; await p.goto(URL_ + '#modulo-' + m.id); await espera(400); await medir();
+  if ((await acha('.assistencia').getAttribute('aria-pressed')) !== 'true') anota('a ajuda não veio ligada');
+  if (!AJUDA) { await bater(acha('.assistencia')); if (await p.evaluate((id) => localStorage.getItem('webedu-ajuda-' + id), m.id) !== 'false') anota('a ajuda não desligou'); }
+  await print(onde);
   for (const u of m.unidades) {
     if (SO && SO !== m.id && SO !== u.id) continue;
     for (const [i, f] of u.fases.entries()) {

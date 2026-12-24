@@ -13,6 +13,8 @@ const app = document.getElementById('app');
 const XP_FASE = 20;
 const prog = ler('progresso', { feitas: {}, xp: 0 });
 let professor = ler('professor', false);
+/* ajuda ao aluno: uma escolha por trilha, ligada até alguém desligar */
+const ajudaLigada = (m) => ler('ajuda-' + m.id, true);
 
 const feita = (u, i) => !!prog.feitas[u + '-' + i];
 const feitasDe = (us) => us.reduce((n, u) => n + u.fases.filter((_, i) => feita(u.id, i)).length, 0);
@@ -26,9 +28,20 @@ function liberada(u, i) {
 }
 const proximaDe = (us) => { for (const u of us) { const i = u.fases.findIndex((_, k) => !feita(u.id, k)); if (i >= 0) return { u, i }; } return null; };
 
-const topo = (volta = '') => `<header class="topo"><a class="logo" href="#inicio"><span class="logo-cao">${cachorro({ humor: 'feliz' }, '-105 -262 210 160')}</span>FullStack <em>EDU</em></a>${volta}
+const topo = (volta = '') => `<header class="topo ${volta ? 'com-ajuda' : ''}"><a class="logo" href="#inicio"><span class="logo-cao">${cachorro({ humor: 'feliz' }, '-105 -262 210 160')}</span>FullStack <em>EDU</em></a>${volta}
   <span class="xp" title="Pontos de experiência">${ICONES.raio}<b>${prog.xp}</b> XP</span><button class="so-icone botao-som" aria-label="Ligar ou desligar o som">${somLigado() ? ICONES.som : ICONES.mudo}</button></header>`;
 function ligarSom() { app.querySelector('.botao-som').onclick = (e) => { e.currentTarget.innerHTML = alternarSom() ? ICONES.som : ICONES.mudo; }; }
+
+const botaoAssistencia = (m) => { const on = ajudaLigada(m); return `<button class="assistencia" aria-pressed="${on}" aria-label="Assistência nesta trilha">${ICONES.lampada}<span>Assistência</span><i></i></button>`; };
+function ligarAssistencia(m) {
+  const b = app.querySelector('.assistencia');
+  b.onclick = () => {
+    const on = !ajudaLigada(m); gravar('ajuda-' + m.id, on); b.setAttribute('aria-pressed', on); som('clique');
+    atual?.mudouAjuda?.();
+    const f = balao(b, on ? `Assistência ligada na trilha de ${m.nome}.` : `Assistência desligada na trilha de ${m.nome}. Agora é com você!`);
+    setTimeout(() => f.remove(), 2600);
+  };
+}
 
 /* ---------- desenho de cada módulo: a mesma página, montada, vestida e viva ---------- */
 const CAPA = { html: () => cena('paginas', { foco: '60 60 350 480' }), css: () => cena('paginas', { css: 1, foco: '500 60 352 480' }), js: () => cena('campainha', { toca: 1 }) };
@@ -56,12 +69,12 @@ function home() {
 const ICONE_FASE = [ICONES.olho, ICONES.mao, ICONES.varie, ICONES.forca, ICONES.trofeu];
 function modulo(m) {
   const prontas = m.unidades.filter(unidadeFeita).length, prox = proximaDe(m.unidades);
-  app.innerHTML = topo() + `<main class="mapa" style="--cor:${m.cor};--claro:${m.claro}"><div class="trilha">
+  app.innerHTML = topo(botaoAssistencia(m)) + `<main class="mapa" style="--cor:${m.cor};--claro:${m.claro}"><div class="trilha">
     <a class="voltar" href="#inicio">${ICONES.esq} Módulos</a><h1>${m.nome} <i>${m.verbo}</i></h1>
     ${m.unidades.map((u, k) => { const aberta = liberada(u, 0); return `<section class="unidade ${aberta ? '' : 'fechada'}"><header><div><small>Unidade ${k + 1}</small><h2>${u.nome}</h2><span>${aberta ? u.sub : 'Termine a unidade anterior para abrir'}</span></div>${unidadeFeita(u) ? `<span class="medalha">${ICONES.trofeu}</span>` : aberta ? '' : ICONES.cadeado}</header>
       <ol class="nos">${u.fases.map((f, i) => { const ok = feita(u.id, i), lib = liberada(u, i), at = prox?.u.id === u.id && prox.i === i; return `<li><${lib ? `a href="#fase-${u.id}-${i}"` : 'span aria-disabled="true"'} class="no ${ok ? 'feito' : ''} ${lib ? '' : 'trancado'} ${at ? 'atual' : ''}" aria-label="${NOMES_FASES[i]}">${ok ? ICONES.estrela : lib ? ICONE_FASE[i] : ICONES.cadeado}</${lib ? 'a' : 'span'}><b>${NOMES_FASES[i]}</b></li>`; }).join('')}</ol></section>`; }).join('')}</div>
     <aside class="sua"><h2>Sua página até aqui</h2><div class="navegador"></div><p>${prontas === 4 ? 'Página pronta!' : `Termine a unidade <b>${m.unidades[prontas].nome}</b> para ela crescer.`}</p></aside></main>`;
-  ligarSom();
+  ligarSom(); ligarAssistencia(m);
   criarPagina(app.querySelector('.sua .navegador'), { titulo: m.id === 'html' && prontas < 4 ? '' : 'Pipoca' }).mostrar(ETAPAS[m.id][prontas]);
   const at = app.querySelector('.no.atual');
   if (at && prox.u.id !== m.unidades[0].id) requestAnimationFrame(() => at.closest('.unidade').scrollIntoView({ block: 'center' })); else scrollTo(0, 0);
@@ -77,10 +90,10 @@ const MEDALHA = '<g transform="translate(0 -92)"><circle r="26" fill="#ffc53d" s
 function fase(u, idx) {
   const f = u.fases[idx], m = MODULOS.find((x) => x.id === u.modulo);
   app.innerHTML = `<div class="jogo" style="--cor:${m.cor}"><header class="jogo-topo"><a class="so-icone" href="#modulo-${m.id}" aria-label="Sair da fase">${ICONES.fechar}</a>
-    <div class="progresso" role="progressbar" aria-label="Progresso da fase"><span></span></div><span class="onde">${m.nome} · ${u.nome} · <b>${NOMES_FASES[idx]}</b></span>
+    <div class="progresso" role="progressbar" aria-label="Progresso da fase"><span></span></div><span class="onde">${m.nome} · ${u.nome} · <b>${NOMES_FASES[idx]}</b></span>${botaoAssistencia(m)}
     <button class="so-icone botao-ajuda" aria-label="O que é isso?">${ICONES.ajuda}</button><button class="so-icone botao-som" aria-label="Ligar ou desligar o som">${somLigado() ? ICONES.som : ICONES.mudo}</button></header>
     <main class="area"></main><footer class="rodape"><div><span class="dica-tecla"></span><div class="retorno" role="status"><span class="retorno-ic"></span><div><b></b><p></p></div></div><button class="socorro" hidden></button><button class="principal"></button></div></footer></div>`;
-  ligarSom();
+  ligarSom(); ligarAssistencia(m);
   const rod = app.querySelector('.rodape'), bot = rod.querySelector('.principal'), soc = rod.querySelector('.socorro');
   const barra = app.querySelector('.jogo-topo .progresso span');
   bot.onclick = () => { if (!bot.disabled) bot.acao?.(); };
@@ -98,19 +111,21 @@ function fase(u, idx) {
     };
     const limpar = () => { estado = ''; rod.className = 'rodape'; soc.hidden = true; poe(rotulo, ligado, acao); destacar(); };
     const ctx = {
+      ajuda: () => ajudaLigada(m), mudouAjuda: null,
       saidas: [], setas: null, teclaNumero: null, proxima,
       aoSair: (fn) => ctx.saidas.push(fn),
       travado: () => estado !== '',
       /* ação normal da tela: volta sozinha depois de um erro */
       botao(txt, on, fn) { if (!vale()) return; rotulo = txt; ligado = on; acao = fn; if (!estado) poe(txt, on, fn); },
       /* onde agir agora. Um lugar só (botao, controle, editor, pagina): ele pulsa.
+       * Com a ajuda ligada, `certa` acende o elemento .ajuda-aqui, que é a resposta.
        * Várias opções (opcoes, gaveta, linhas): o enunciado pisca e as opções ficam quietas. O brilho está no app.css */
       foco(nome) { if (!vale()) return; foco = nome; destacar(); },
       ocupado(txt) { if (vale()) poe(txt, false); },
       dica(txt) { rod.querySelector('.dica-tecla').textContent = txt; },
       acerto(txt) { if (!vale()) return; retorno('certo', ICONES.certo, 'Mandou bem!', txt); poe('CONTINUAR', true, proxima); bot.focus({ preventScroll: true }); },
       erro(txt, depois) { if (!vale()) return; retorno('errado', ICONES.varie, 'Quase!', txt); poe('TENTAR DE NOVO', true, () => { limpar(); depois?.(); }); },
-      socorro(txt, fn) { if (!vale()) return; soc.textContent = txt; soc.hidden = false; soc.onclick = () => { limpar(); fn(); }; },
+      socorro(txt, fn) { if (!vale()) return; soc.textContent = txt; soc.hidden = !txt; soc.onclick = () => { limpar(); fn(); }; },
     };
     atual = ctx; estado = ''; rod.className = 'rodape'; soc.hidden = true; ctx.dica('');
     return ctx;
@@ -139,7 +154,7 @@ function fase(u, idx) {
 
 /* "O que é isso?": explica as partes da tela, uma de cada vez */
 function explicarTela() {
-  const partes = [['.z-codigo', 'Aqui fica o código: as instruções da página.'], ['.z-pagina:not(.meta)', 'Aqui o navegador mostra o que o código faz.'], ['.gaveta .peca', 'Estas são as peças de código. Toque em uma para usar.'], ['.caixas', 'Aqui você vê o valor guardado em cada variável.'], ['.simbolos', 'Teclas difíceis de achar? Toque aqui para escrever.'], ['.opcoes', 'Escolha uma resposta.'], ['.controle', 'Mude o valor e veja o que acontece.'], ['.principal', 'Este botão confere ou continua.']]
+  const partes = [['.z-codigo', 'Aqui fica o código: as instruções da página.'], ['.z-pagina:not(.meta)', 'Aqui o navegador mostra o que o código faz.'], ['.gaveta .peca', 'Estas são as peças de código. Toque em uma para usar.'], ['.caixas', 'Aqui você vê o valor guardado em cada variável.'], ['.simbolos', 'Teclas difíceis de achar? Toque aqui para escrever.'], ['.opcoes', 'Escolha uma resposta.'], ['.controle', 'Mude o valor e veja o que acontece.'], ['.assistencia', 'Luz acesa: eu mostro o caminho quando você travar. Toque para ligar ou desligar.'], ['.principal', 'Este botão confere ou continua.']]
     .map(([s, x]) => [document.querySelector('.jogo ' + s), x]).filter(([e]) => e && e.offsetParent);
   let i = 0;
   const passo = () => { document.querySelectorAll('.aceso').forEach((e) => e.classList.remove('aceso')); if (i >= partes.length) { tirarBalao(); return; } const [e, x] = partes[i++]; e.scrollIntoView({ block: 'nearest' }); e.classList.add('aceso'); const b = balao(e, x); b.classList.add('toca'); b.insertAdjacentHTML('beforeend', `<button type="button">${i === partes.length ? 'Entendi' : 'Próximo'}</button>`); const bt = b.querySelector('button'); bt.onclick = passo; bt.focus({ preventScroll: true }); };
