@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 globalThis.matchMedia = () => ({ matches: false });
 const { MODULOS, NOMES_FASES } = await import('../js/conteudo/modulos.js');
 const { GLOSSARIO } = await import('../js/conteudo/glossario.js');
-const { conferir, TELAS, compor } = await import('../js/telas.js');
+const { conferir, lerVaos, separarVaos, TELAS, compor } = await import('../js/telas.js');
 const { CENAS } = await import('../js/arte.js');
 const { erroHTML, lerCSS, instrumentar } = await import('../js/analise.js');
 
@@ -33,7 +33,9 @@ test('as respostas certas passam e o código inicial não', () => {
     if (t.tipo === 'digitar') {
       assert.equal(conferir(t, t.solucao), null, onde);
       correto(t.lang, t.solucao, onde);
-      assert.notEqual(conferir(t, t.inicial.replace('‸', '')), null, onde + ': o código inicial já passa');
+      const { fixos, vaos } = lerVaos(t.inicial);
+      assert.ok(separarVaos(fixos, t.solucao), onde + ': a solução mexe no que é travado');
+      assert.notEqual(conferir(t, fixos.map((f, i) => f + (vaos[i] ?? '')).join('')), null, onde + ': o código inicial já passa');
     }
     if (t.tipo === 'lacuna') { correto(t.lang, cheio(t.codigo), onde); const n = t.codigo.match(/\[\[/g).length; if (t.dicas) assert.equal(t.dicas.length, n, onde + ': uma dica por lacuna'); }
     if (t.tipo === 'montar') { correto(t.lang, t.linhas.join('\n'), onde); assert.ok(t.erro, onde); }

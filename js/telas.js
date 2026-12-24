@@ -259,29 +259,119 @@ export function conferir(t, codigo) {
   for (const [re, msg] of t.pede) if (!re.test(plano(codigo))) return msg;
   return null;
 }
+/* `inicial`: ‸ marca um espaço vazio e ⟦texto⟧ um espaço já preenchido. O resto fica travado.
+ * fixos[0] vaos[0] fixos[1] vaos[1] … fixos[n] */
+export function lerVaos(inicial = '') {
+  const p = (/[‸⟦]/.test(inicial) ? inicial : `⟦${inicial}⟧`).split(/(‸|⟦[^⟧]*⟧)/);
+  return { fixos: p.filter((_, i) => i % 2 === 0), vaos: p.filter((_, i) => i % 2).map((v) => v.replace(/[‸⟦⟧]/g, '')) };
+}
+/* Separa o que o aluno escreveu em cada espaço (ou null, se mexeu no que é travado). */
+export function separarVaos(fixos, codigo) {
+  const m = codigo.match(new RegExp('^' + fixos.map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]*?)') + '$'));
+  return m && m.slice(1);
+}
+/* Diz onde escrever, olhando o que está dos dois lados do espaço. */
+export function ondeEscrever({ fixos, vaos }) {
+  if (fixos.every((f) => !f)) return 'Escreva o seu código aqui.';
+  if (vaos.length > 1) return `São **${vaos.length} espaços** acesos. Toque em cada um e complete.`;
+  if (vaos[0]) return `Escreva em volta de \`${vaos[0]}\`.`;
+  const a = fixos[0].trimEnd(), d = fixos[1].trimStart(), abre = a.match(/<\w+>$/), fecha = d.match(/^<\/\w+>/);
+  const entre = a.endsWith('"') && d.startsWith('"') ? 'as aspas' : a.endsWith('(') && d.startsWith(')') ? 'os parênteses'
+    : abre && fecha ? `\`${abre[0]}\` e \`${fecha[0]}\`` : a.endsWith('{') && d.startsWith('}') ? '`{` e `}`' : a.endsWith(':') && d.startsWith(';') ? '`:` e `;`' : '';
+  return `Escreva no espaço aceso${entre ? `, entre ${entre}` : ''}.`;
+}
 function telaDigitar(area, t, ctx) {
-  const ini = (t.inicial || '').replace('‸', ''), cursor = (t.inicial || '').indexOf('‸');
-  area.innerHTML = pedido(t) + `<div class="bancada ${t.meta ? 'com-meta' : ''}">${zonaCodigo(t, `<div class="escreve"><pre class="codigo" aria-hidden="true"></pre><textarea id="codigo-aluno" class="codigo" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Escreva o código aqui"></textarea></div>
+  const { fixos, vaos: vazios } = lerVaos(t.inicial), livre = fixos.every((f) => !f);
+  let vaos = [...vazios], g = 0; /* g: espaço em que o aluno está */
+  const junta = () => fixos.map((f, i) => f + (vaos[i] ?? '')).join('');
+  const comeco = (k) => fixos.slice(0, k + 1).join('').length + vaos.slice(0, k).join('').length, fimDe = (k) => comeco(k) + vaos[k].length;
+  const ini = junta();
+  area.innerHTML = pedido(t) + `<div class="bancada ${t.meta ? 'com-meta' : ''}">${zonaCodigo(t, `<div class="escreve"><pre class="codigo" aria-hidden="true"></pre><textarea id="codigo-aluno" class="codigo" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Escreva o código aqui"></textarea><div class="vaos" aria-hidden="true"></div><p class="dica-escreve">${md(ondeEscrever({ fixos, vaos }))}</p></div>
     <div class="simbolos">${SIMBOLOS[t.lang].map((s) => `<button type="button" tabindex="-1">${esc(s)}</button>`).join('')}</div>`)}${ponte}<div class="pags">${t.meta ? zonaPagina('META: deixe igual', 'meta') : ''}${zonaPagina(t.meta ? 'PÁGINA: a sua' : undefined)}</div></div>`;
   const cx = area.querySelector('textarea'), pre = area.querySelector('pre');
   const v = visor(area, t, ctx);
   if (t.meta) { const m = criarPagina(area.querySelector('.meta .navegador'), { titulo: t.lang === 'html' ? '' : 'Pipoca' }); m.mostrar(compor(t, t.solucao)); }
+  const caixa = area.querySelector('.escreve'), marcas = area.querySelector('.vaos'), dica = area.querySelector('.dica-escreve');
+  area.querySelector('.editor').classList.toggle('livre', livre);
   cx.value = ini;
   let rel = 0, erros = 0, pausa = 0;
-  const pinta = () => { pre.innerHTML = linhasHTML(cx.value, t.lang, true); pre.scrollTop = cx.scrollTop; pre.scrollLeft = cx.scrollLeft; };
+  const pinta = () => { pre.innerHTML = linhasHTML(cx.value, t.lang, true); pre.scrollTop = cx.scrollTop; pre.scrollLeft = cx.scrollLeft; marcar(); };
+  /* ponto do código (linha e coluna) desenhado na tela */
+  const ponto = (n) => {
+    const antes = cx.value.slice(0, n).split('\n'), linha = pre.children[antes.length - 1]; let col = antes.at(-1).length;
+    const nos = document.createTreeWalker(linha, NodeFilter.SHOW_TEXT); let no;
+    while ((no = nos.nextNode())) { if (col <= no.length) return [no, col]; col -= no.length; }
+    return [linha, 0];
+  };
+  /* contorno em cada espaço e a dica logo abaixo do código, sem cobrir nada */
+  function marcar() {
+    const base = caixa.getBoundingClientRect();
+    marcas.innerHTML = '';
+    if (!livre) vaos.forEach((_, k) => {
+      const f = document.createRange(); f.setStart(...ponto(comeco(k))); f.setEnd(...ponto(fimDe(k)));
+      const q = [...f.getClientRects()].filter((c) => c.height), junto = {};
+      for (const c of q.length ? q : [f.getBoundingClientRect()]) { const l = Math.round(c.top / 8); const o = junto[l] ??= { a: c.left, b: c.right, y: c.top, h: c.height }; o.a = Math.min(o.a, c.left); o.b = Math.max(o.b, c.right); }
+      for (const o of Object.values(junto)) marcas.append(el(`<i class="vao ${k === g ? 'agora' : ''} ${vaos[k] ? '' : 'nada'}" style="left:${o.a - base.left - (vaos[k] ? 2 : 1.5)}px;top:${o.y - base.top - 2}px;width:${vaos[k] ? o.b - o.a + 4 : 3}px;height:${o.h + 4}px"></i>`));
+    });
+    const ult = pre.lastElementChild.getBoundingClientRect(), solta = !dica.classList.contains('embaixo');
+    const fundo = ult.bottom - base.top + pre.scrollTop, cabe = fundo + dica.offsetHeight + 18 < base.height + (solta ? 0 : dica.offsetHeight + 18);
+    if (cabe !== solta) { dica.classList.toggle('embaixo', !cabe); cabe ? caixa.append(dica) : caixa.after(dica); }
+    dica.style.top = cabe ? fundo + 14 + 'px' : '';
+    const alvo = marcas.querySelector('.agora')?.getBoundingClientRect();
+    dica.style.setProperty('--sx', (alvo ? Math.max(14, Math.min(dica.offsetWidth - 26, alvo.left + alvo.width / 2 - dica.getBoundingClientRect().left - 9)) : 18) + 'px');
+  }
+  const avisar = () => { dica.classList.remove('treme'); void dica.offsetWidth; dica.classList.add('treme'); };
+  const irPara = (k) => {
+    g = k; cx.setSelectionRange(fimDe(k), fimDe(k));
+    /* traz a linha do espaço para dentro do quadro */
+    const l = pre.children[cx.value.slice(0, fimDe(k)).split('\n').length - 1], q = l.getBoundingClientRect(), c = cx.getBoundingClientRect();
+    if (q.top < c.top + 8 || q.bottom > c.bottom - 8) cx.scrollTop += q.top - c.top - c.height / 3;
+    pre.scrollTop = cx.scrollTop; marcar();
+  };
+  /* o cursor nunca sai dos espaços: volta para o mais perto */
+  const prender = () => {
+    if (livre) return;
+    const s = cx.selectionStart, e = cx.selectionEnd, dentro = vaos.findIndex((_, k) => comeco(k) <= s && e <= fimDe(k));
+    const longe = (k) => Math.max(comeco(k) - s, s - fimDe(k), 0);
+    const k = dentro >= 0 ? dentro : s === e ? vaos.reduce((m, _, i) => (longe(i) < longe(m) ? i : m), 0) : g;
+    if (dentro < 0) { const p = (n) => Math.max(comeco(k), Math.min(fimDe(k), n)); cx.setSelectionRange(p(s), p(e)); }
+    if (k !== g) { g = k; marcar(); }
+  };
+  const naTela = () => { if (document.activeElement === cx) prender(); };
+  document.addEventListener('selectionchange', naTela); addEventListener('resize', marcar);
+  ctx.aoSair(() => { document.removeEventListener('selectionchange', naTela); removeEventListener('resize', marcar); });
   const vivo = () => { clearTimeout(rel); if (t.lang !== 'js') rel = setTimeout(() => v.mostra(cx.value), 160); };
+  /* apagar para fora do espaço não faz nada */
+  cx.addEventListener('beforeinput', (e) => {
+    prender();
+    const s = cx.selectionStart; if (livre || s !== cx.selectionEnd || !e.inputType.startsWith('delete')) return;
+    if (/Forward/.test(e.inputType) ? s === fimDe(g) : s === comeco(g)) { e.preventDefault(); avisar(); }
+  });
   cx.addEventListener('input', () => {
+    /* o teclado do celular às vezes troca mais texto do que devia: o travado volta ao que era */
+    if (!livre) {
+      const v = cx.value, a = junta().slice(0, comeco(g)), d = junta().slice(fimDe(g));
+      const novo = v.startsWith(a) && v.endsWith(d) && v.length >= a.length + d.length ? vaos.map((x, k) => (k === g ? v.slice(a.length, v.length - d.length) : x)) : separarVaos(fixos, v);
+      if (!novo) { const s = cx.selectionStart; cx.value = junta(); cx.setSelectionRange(s, s); prender(); avisar(); pinta(); return; }
+      vaos = novo;
+    }
     pinta(); vivo(); tirarBalao();
     /* parou de escrever: o próximo toque é no botão que confere */
     ctx.foco(''); clearTimeout(pausa); pausa = setTimeout(() => ctx.foco('botao'), 1500);
   });
-  cx.addEventListener('scroll', () => { pre.scrollTop = cx.scrollTop; pre.scrollLeft = cx.scrollLeft; });
-  const inserir = (s) => { cx.focus(); cx.setRangeText(s, cx.selectionStart, cx.selectionEnd, 'end'); cx.dispatchEvent(new Event('input')); };
-  cx.addEventListener('keydown', (e) => { if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); inserir('  '); } });
+  cx.addEventListener('scroll', () => { pre.scrollTop = cx.scrollTop; pre.scrollLeft = cx.scrollLeft; marcar(); });
+  const inserir = (s) => { cx.focus(); prender(); cx.setRangeText(s, cx.selectionStart, cx.selectionEnd, 'end'); cx.dispatchEvent(new Event('input')); };
+  /* com mais de um espaço, TAB e as setas ↑ ↓ passam de um para o outro */
+  cx.addEventListener('keydown', (e) => {
+    const s = cx.selectionStart, v = vaos.length > 1 ? (e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : e.key === 'ArrowDown' && !cx.value.slice(s, fimDe(g)).includes('\n') ? 1 : e.key === 'ArrowUp' && !cx.value.slice(comeco(g), s).includes('\n') ? -1 : 0) : 0;
+    if (v) { if (vaos[g + v] !== undefined) { e.preventDefault(); irPara(g + v); } return; }
+    if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); inserir('  '); }
+  });
   area.querySelectorAll('.simbolos button').forEach((b) => { b.addEventListener('pointerdown', (e) => e.preventDefault()); b.onclick = () => inserir(b.textContent); });
   pinta(); v.mostra(t.lang === 'js' ? '' : cx.value);
-  if (matchMedia('(pointer: fine)').matches) { cx.focus(); }
-  cx.setSelectionRange(cursor < 0 ? ini.length : cursor, cursor < 0 ? ini.length : cursor);
+  irPara(0); if (matchMedia('(pointer: fine)').matches) cx.focus({ preventScroll: true });
+  /* de novo depois que o quadro ganha o tamanho final */
+  setTimeout(() => { if (cx.isConnected && junta() === ini) irPara(0); }, 120);
   /* mostra só as linhas que faltam, em cima da bancada, sem cobrir o código */
   const exemplo = () => {
     area.querySelector('.exemplo')?.remove();
@@ -316,7 +406,7 @@ function telaDigitar(area, t, ctx) {
 
 /* ---------- 7. mexer: mudar um valor e ver a página mudar ---------- */
 function telaMexer(area, t, ctx) {
-  const c = t.controle; let val = c.ini, vezes = 0, feito = false;
+  const c = t.controle, foco = c.tipo === 'slider' ? 'controle' : 'opcoes'; let val = c.ini, vezes = 0, feito = false;
   area.innerHTML = pedido(t) + `<div class="bancada">${zonaCodigo(t, '<pre class="codigo"></pre>')}${ponte}${zonaPagina()}</div>
     <div class="controle"><b>Mexa aqui</b>${c.tipo === 'slider' ? `<input type="range" min="${c.min}" max="${c.max}" step="${c.passo || 1}" value="${c.ini}" aria-label="${esc(c.nome)}"><output></output>`
       : c.ops.map((o) => `<button class="peca ${c.tipo === 'cores' ? 'cor' : ''}" data-v="${esc(o)}">${c.tipo === 'cores' ? `<i style="background:${o}"></i>` : ''}<code>${esc(o)}</code></button>`).join('')}</div>`;
@@ -331,11 +421,11 @@ function telaMexer(area, t, ctx) {
     const o = area.querySelector('output'); if (o) o.textContent = val + (c.un || '');
     area.querySelectorAll('.controle .peca').forEach((b) => b.classList.toggle('sel', b.dataset.v === String(val)));
   };
-  const confere = () => { if (feito) return; if (v.viva) { v.luz(serve() ? 'button' : null); ctx.foco(serve() ? 'pagina' : 'controle'); } if (!serve()) return; if (v.viva) { balao(area.querySelector('.z-pagina .nav-topo'), 'Agora toque no botão da página.', true); return; } feito = true; ctx.acerto(t.ok); };
+  const confere = () => { if (feito) return; if (v.viva) { v.luz(serve() ? 'button' : null); ctx.foco(serve() ? 'pagina' : foco); } if (!serve()) return; if (v.viva) { balao(area.querySelector('.z-pagina .nav-topo'), 'Agora toque no botão da página.', true); return; } feito = true; ctx.acerto(t.ok); };
   const r = area.querySelector('input');
   if (r) { r.addEventListener('input', () => { val = +r.value; tirarBalao(); som('tique'); pinta(); }); r.addEventListener('change', () => { vezes++; confere(); }); }
   area.querySelectorAll('.controle .peca').forEach((b) => { b.onclick = () => { if (b.dataset.v !== String(val)) vezes++; val = b.dataset.v; som('clique'); tirarBalao(); pinta(); confere(); }; });
-  pinta(); ctx.botao('CONTINUAR', false); ctx.foco('controle');
+  pinta(); ctx.botao('CONTINUAR', false); ctx.foco(foco);
   setTimeout(() => { const a = area.querySelector('.controle input, .controle .peca:not(.sel)'); if (a && !vezes) maoFantasma(a); }, 700);
 }
 

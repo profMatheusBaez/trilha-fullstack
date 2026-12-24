@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 globalThis.matchMedia = () => ({ matches: false });
 const { MODULOS } = await import('../js/conteudo/modulos.js');
+const { lerVaos, separarVaos } = await import('../js/telas.js');
 const require = createRequire(import.meta.url);
 const pw = require(process.env.PW || 'playwright');
 const [URL_ = 'http://localhost:8110/', PASTA = 'prints', DISP = 'pc', SO = ''] = process.argv.slice(2);
@@ -28,7 +29,8 @@ const acha = (s) => p.locator(s);
 const bater = async (l) => (toque ? l.tap() : l.click());
 /* todo toque certo tem de estar aceso ("toque aqui") */
 const tocar = async (l) => {
-  if (!(await l.evaluate((e) => getComputedStyle(e).animationName === 'toque-aqui'))) anota('toque sem destaque: ' + (await l.textContent()).trim().slice(0, 30));
+  /* opção entre várias: quem pisca é o enunciado */
+  if (!(await l.evaluate((e) => getComputedStyle(e.matches('.opcao,.peca,.linha') ? document.querySelector('.pedido h1') : e).animationName === (e.matches('.opcao,.peca,.linha') ? 'pisca-pedido' : 'toque-aqui')))) anota('toque sem destaque: ' + (await l.textContent()).trim().slice(0, 30));
   await bater(l);
 };
 /* dentro da página: a zona está acesa e o alvo aparece inteiro, sem rolar */
@@ -60,7 +62,7 @@ async function medir() {
     for (const s of ['.gaveta', '.controle', '.opcoes']) { const e = document.querySelector(s); if (e?.children.length && innerWidth > 1000 && e.getBoundingClientRect().bottom > document.querySelector('.rodape').getBoundingClientRect().top + 1) ruim.push(s + ' atrás do rodapé'); }
     const n = document.querySelector('.area .z-pagina:not(.meta) .nav-tela'); if (n && n.clientHeight < 90) ruim.push('página muito baixa: ' + n.clientHeight);
     const c = document.querySelector('.area .z-codigo .codigo'); if (c && c.clientHeight < 60) ruim.push('código muito baixo: ' + c.clientHeight);
-    if (document.querySelector('.area[data-t]') && ![...document.querySelectorAll('.area *,.rodape *')].some((e) => getComputedStyle(e).animationName === 'toque-aqui')) ruim.push('nenhum destaque de onde tocar');
+    if (document.querySelector('.area[data-t]') && ![...document.querySelectorAll('.area *,.rodape *')].some((e) => /toque-aqui|pisca-pedido/.test(getComputedStyle(e).animationName))) ruim.push('nenhum destaque de onde tocar');
     return ruim;
   });
   r.forEach(anota);
@@ -98,8 +100,23 @@ const jeitos = {
     await principal(); await certo(); await print(onde + '-certo'); await principal();
   },
   async digitar(t) {
+    if (!(await p.evaluate(() => { const v = document.querySelector('.vao.agora'); if (!v) return document.querySelector('.editor.livre'); const a = v.getBoundingClientRect(), b = document.querySelector('.escreve').getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom; }))) anota('o espaço de escrever não aparece');
     await semDestaque(); await errado(); await semDestaque(); await p.waitForSelector('.socorro:not([hidden])', { timeout: 8000 }); await bater(acha('.socorro')); await espera(60); await print(onde + '-socorro');
-    await acha('#codigo-aluno').fill(''); await acha('#codigo-aluno').pressSequentially(t.solucao, { delay: 0 });
+    /* tenta estragar o que é travado e depois escreve em cada espaço */
+    const cx = acha('#codigo-aluno'), { fixos } = lerVaos(t.inicial), valor = () => cx.inputValue();
+    await cx.focus(); await p.keyboard.press('Control+Home'); await espera(30);
+    for (const k of ['Backspace', 'Backspace', 'ArrowLeft', 'Backspace', 'Control+Backspace']) await p.keyboard.press(k);
+    if (!separarVaos(fixos, await valor())) anota('apagou o travado (volta): ' + await valor());
+    await p.keyboard.press('Control+End'); await espera(30);
+    for (const k of ['Delete', 'ArrowRight', 'Delete', 'Control+Delete']) await p.keyboard.press(k);
+    if (!separarVaos(fixos, await valor())) anota('apagou o travado (frente): ' + await valor());
+    await p.keyboard.press('Control+Home'); await espera(40);
+    for (const [i, s] of separarVaos(fixos, t.solucao).entries()) {
+      if (i) await p.keyboard.press('Tab');
+      await p.keyboard.press('Control+a'); await espera(30); await p.keyboard.press('Delete');
+      await cx.pressSequentially(s, { delay: 0 });
+    }
+    if ((await valor()) !== t.solucao) anota('texto diferente do digitado: ' + await valor());
     await p.waitForSelector('[data-foco=botao]', { timeout: 4000 }); await principal(); await certo(); await espera(150); await print(onde + '-certo'); await principal();
   },
   async mexer(t) {

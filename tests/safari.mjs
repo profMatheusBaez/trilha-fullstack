@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 globalThis.matchMedia = () => ({ matches: false });
 const { MODULOS } = await import('../js/conteudo/modulos.js');
+const { lerVaos, separarVaos } = await import('../js/telas.js');
 const [URL_ = 'http://localhost:8110/', SO = '', PORTA = '4455', PASTA = ''] = process.argv.slice(2);
 const driver = spawn('WebKitWebDriver', [`--port=${PORTA}`], { stdio: 'ignore' });
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -56,7 +57,17 @@ const jeitos = {
   async lacuna(t) { for (const m of t.codigo.matchAll(/\[\[(.+?)\]\]/g)) { await clica('.gaveta .peca', 0, m[1].split('|')[0]); await espera(80); } await certo(); await principal(); },
   async montar(t) { for (const l of t.linhas) { await clica('.gaveta .peca', 0, l); await espera(60); } await principal(); await certo(); await principal(); },
   async digitar(t) {
-    await js(`const c=document.querySelector('#codigo-aluno');c.focus();c.value=arguments[0];c.dispatchEvent(new Event('input',{bubbles:true}))`, t.solucao);
+const teclas = (txt) => pede('POST', '/actions', { actions: [{ type: 'key', id: 'teclado', actions: [...txt].flatMap((c) => { const value = c === '\n' ? '\uE007' : c; return [{ type: 'keyDown', value }, { type: 'keyUp', value }]; }) }] }), valor = () => js(`return document.querySelector('#codigo-aluno').value`);
+    const { fixos } = lerVaos(t.inicial), APAGA = '\uE003', TAB = '\uE004', ESQ = '\uE012';
+    await clica('.escreve'); await espera(60); await js(`document.querySelector('#codigo-aluno').setSelectionRange(0, 0)`); await espera(60);
+    await teclas(APAGA + APAGA + ESQ + APAGA); await espera(40);
+    if (!separarVaos(fixos, await valor())) throw new Error('apagou o travado: ' + await valor());
+    for (const [i, s] of separarVaos(fixos, t.solucao).entries()) {
+      if (i) await teclas(TAB);
+      await espera(40); await teclas((lerVaos(t.inicial).vaos[i] || '').replace(/[^]/g, '\uE014')); for (let n = 0; n < (lerVaos(t.inicial).vaos[i] || '').length; n++) await teclas(APAGA);
+      await teclas(s);
+    }
+    if ((await valor()) !== t.solucao) throw new Error('texto diferente do digitado: ' + await valor());
     await espera(200); await principal(); await certo(); await principal();
   },
   async mexer(t) {

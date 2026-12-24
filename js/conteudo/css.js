@@ -38,7 +38,7 @@ export const UNIDADES_CSS = [
     ] },
     { ganho: 'Medalha: página colorida', telas: [
       { tipo: 'linha', lang, pagina: H, instr: 'O fundo não apareceu! Toque na linha com erro.', codigo: 'body {\n  background-color gold;\n}\nh1 {\n  color: tomato;\n}', certa: 1, conserto: 'body {\n  background-color: gold;\n}\nh1 {\n  color: tomato;\n}', ok: 'Isso! Faltavam os dois-pontos `:`', erro: 'Entre a propriedade e o valor vão dois-pontos.' },
-      { tipo: 'digitar', lang, pagina: H, meta: true, instr: 'Igual à meta: fundo `lightblue` e título `purple`', inicial: 'body {\n  ‸\n}\nh1 {\n  \n}', solucao: 'body {\n  background-color: lightblue;\n}\nh1 {\n  color: purple;\n}', pede: [[/body ?{[^}]*background-color ?: ?lightblue/i, 'No `body`, use `background-color: lightblue;`'], [/h1 ?{[^}]*[^-]color ?: ?purple/i, 'No `h1`, use `color: purple;`']], ok: 'A página do Pipoca ganhou cor!' },
+      { tipo: 'digitar', lang, pagina: H, meta: true, instr: 'Igual à meta: fundo `lightblue` e título `purple`', inicial: 'body {\n  ‸\n}\nh1 {\n  ‸\n}', solucao: 'body {\n  background-color: lightblue;\n}\nh1 {\n  color: purple;\n}', pede: [[/body ?{[^}]*background-color ?: ?lightblue/i, 'No `body`, use `background-color: lightblue;`'], [/h1 ?{[^}]*[^-]color ?: ?purple/i, 'No `h1`, use `color: purple;`']], ok: 'A página do Pipoca ganhou cor!' },
       { tipo: 'escolha', lang, instr: 'O que o CSS muda?', ops: ['O visual da página', 'O texto escrito no HTML', 'A velocidade da internet'], ok: 'Isso! HTML monta, CSS veste.', erro: 'Lembre do Pipoca de roupa: ele continuou o mesmo.' },
     ] },
   ] },
@@ -72,7 +72,7 @@ export const UNIDADES_CSS = [
     ] },
     { ganho: 'Medalha: letras com estilo', telas: [
       { tipo: 'linha', lang, pagina: H, instr: 'Nada mudou no título! Falta um sinal no fim de qual linha?', codigo: 'h1 {\n  color: purple\n  font-size: 60px;\n}', certa: 1, conserto: 'h1 {\n  color: purple;\n  font-size: 60px;\n}', ok: 'Isso! O `;` separa um pedido do outro.', erro: 'Toda linha de pedido termina com `;`' },
-      { tipo: 'digitar', lang, pagina: H, meta: true, instr: 'Igual à meta: tudo no centro e título com `60px`', inicial: 'body {\n  ‸\n}\n', solucao: 'body {\n  text-align: center;\n}\nh1 {\n  font-size: 60px;\n}', pede: [[/body ?{[^}]*text-align ?: ?center/i, 'No `body`, use `text-align: center;`'], [/h1 ?{[^}]*font-size ?: ?60px/i, 'Falta a regra do `h1` com `font-size: 60px;`']], ok: 'Ficou com cara de site de verdade!' },
+      { tipo: 'digitar', lang, pagina: H, meta: true, instr: 'Igual à meta: tudo no centro e título com `60px`', inicial: 'body {\n  ‸\n}\n‸', solucao: 'body {\n  text-align: center;\n}\nh1 {\n  font-size: 60px;\n}', pede: [[/body ?{[^}]*text-align ?: ?center/i, 'No `body`, use `text-align: center;`'], [/h1 ?{[^}]*font-size ?: ?60px/i, 'Falta a regra do `h1` com `font-size: 60px;`']], ok: 'Ficou com cara de site de verdade!' },
       { tipo: 'escolha', lang, instr: 'Um texto está difícil de ler no celular. O que você muda?', ops: ['Aumento o `font-size`', 'Apago o texto', 'Troco o `title`'], ok: 'Isso! Letra maior ajuda todo mundo.', erro: 'Qual opção mexe no tamanho da letra?' },
     ] },
   ] },
@@ -146,7 +146,7 @@ export const UNIDADES_CSS = [
     ] },
     { ganho: 'Medalha: página do Pipoca vestida', telas: [
       { tipo: 'linha', lang, pagina: time, instr: 'O time ficou sem cor. Toque na linha com erro.', codigo: 'time {\n  background-color: gold;\n}\nh1 {\n  color: teal;\n}', certa: 0, conserto: '.time {\n  background-color: gold;\n}\nh1 {\n  color: teal;\n}', ok: 'Isso! Faltava o ponto da classe.', erro: 'O que vem antes do nome de uma classe?' },
-      { tipo: 'digitar', lang, pagina: fila, meta: true, instr: 'Igual à meta: lado a lado, espaço de `20px` e título `tomato`', inicial: 'div {\n  ‸\n}\n', solucao: 'div {\n  display: flex;\n  gap: 20px;\n}\nh2 {\n  color: tomato;\n}', pede: [[/div ?{[^}]*display ?: ?flex/i, 'No `div`, use `display: flex;`'], [/div ?{[^}]*gap ?: ?20px/i, 'No `div`, falta `gap: 20px;`'], [/h2 ?{[^}]*color ?: ?tomato/i, 'Falta a regra do `h2` com `color: tomato;`']], ok: 'Página organizada e bonita!' },
+      { tipo: 'digitar', lang, pagina: fila, meta: true, instr: 'Igual à meta: lado a lado, espaço de `20px` e título `tomato`', inicial: 'div {\n  ‸\n}\n‸', solucao: 'div {\n  display: flex;\n  gap: 20px;\n}\nh2 {\n  color: tomato;\n}', pede: [[/div ?{[^}]*display ?: ?flex/i, 'No `div`, use `display: flex;`'], [/div ?{[^}]*gap ?: ?20px/i, 'No `div`, falta `gap: 20px;`'], [/h2 ?{[^}]*color ?: ?tomato/i, 'Falta a regra do `h2` com `color: tomato;`']], ok: 'Página organizada e bonita!' },
       { tipo: 'cena', passos: [
         { arte: 'paginas', css: 1, leg: 'A página do Pipoca está montada e vestida.' },
         { arte: 'campainha', leg: 'Mas ela ainda não reage. Você toca no botão… e nada.' },

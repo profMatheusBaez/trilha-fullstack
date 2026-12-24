@@ -103,7 +103,8 @@ function fase(u, idx) {
       travado: () => estado !== '',
       /* ação normal da tela: volta sozinha depois de um erro */
       botao(txt, on, fn) { if (!vale()) return; rotulo = txt; ligado = on; acao = fn; if (!estado) poe(txt, on, fn); },
-      /* onde tocar agora: botao, opcoes, gaveta, controle, editor, linhas ou pagina (o brilho está no app.css) */
+      /* onde agir agora. Um lugar só (botao, controle, editor, pagina): ele pulsa.
+       * Várias opções (opcoes, gaveta, linhas): o enunciado pisca e as opções ficam quietas. O brilho está no app.css */
       foco(nome) { if (!vale()) return; foco = nome; destacar(); },
       ocupado(txt) { if (vale()) poe(txt, false); },
       dica(txt) { rod.querySelector('.dica-tecla').textContent = txt; },
