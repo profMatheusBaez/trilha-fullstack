@@ -1,5 +1,5 @@
 /* pagina.js — a "tela do navegador": mostra de verdade o código do aluno.
- * HTML e CSS: iframe sem scripts, atualizado sem piscar.
+ * HTML e CSS: iframe com scripts barrados pela regra SEM_SCRIPT, atualizado sem piscar.
  * JS: iframe isolado (sandbox só com scripts), que conversa por mensagens. */
 import { PIPOCA_URI, BOLA_URI } from './arte.js';
 import { instrumentar } from './analise.js';
@@ -13,6 +13,12 @@ const BASE = `html{font-size:clamp(17px,3.3vw,25px)}body{margin:14px 18px;overfl
 const BAIXA = `@media(max-height:330px){body{margin:6px 10px!important}h1{font-size:24px!important;margin:2px 0!important}img{height:30vh!important;border-width:3px!important}#fala{font-size:20px!important;margin:3px 0!important}button{padding:7px 18px!important}}@media(max-height:150px){img{display:none}}`;
 const BASE_MINI = BASE.replace('clamp(17px,3.3vw,25px)', 'clamp(9px,8vw,16px)').replace('clamp(110px,30vw,210px)', '40vw').replace('14px 18px', '8px 10px');
 
+/* O Safari ignora toques em iframe sem `allow-scripts`, até os ouvidos daqui de fora (WebKit 218086).
+ * Por isso o iframe permite scripts, e esta regra proíbe qualquer script que venha no código do aluno. */
+const SEM_SCRIPT = `<meta http-equiv="Content-Security-Policy" content="script-src 'none'">`;
+/* No iPhone, só vira clique o toque em algo com cara de clicável. */
+const TOCAVEL = 'body *{cursor:pointer}';
+
 function moldura(alvo, { mini }) {
   alvo.innerHTML = mini ? '<div class="nav-tela"></div>'
     : `<div class="nav-topo"><span class="nav-aba"></span></div><div class="nav-barra"><i></i><span class="nav-url">pipoca.com.br</span></div><div class="nav-tela"></div>`;
@@ -23,11 +29,11 @@ function moldura(alvo, { mini }) {
 export function criarPagina(alvo, op = {}) {
   const tela = moldura(alvo, op), aba = alvo.querySelector('.nav-aba'), url = alvo.querySelector('.nav-url');
   const quadro = document.createElement('iframe');
-  quadro.title = 'Página do aluno'; quadro.setAttribute('sandbox', 'allow-same-origin');
+  quadro.title = 'Página do aluno'; quadro.setAttribute('sandbox', 'allow-same-origin allow-scripts');
   if (op.mini) quadro.tabIndex = -1;
   let pend = null, pronto = false, atual = null;
   const doc = () => quadro.contentDocument;
-  quadro.srcdoc = `<!doctype html><html lang="pt-BR"><head><style>${op.mini ? BASE_MINI : BASE}</style><style id="css"></style></head><body></body></html>`;
+  quadro.srcdoc = `<!doctype html><html lang="pt-BR"><head>${SEM_SCRIPT}<style>${op.mini ? BASE_MINI : BASE}${op.aoTocar ? TOCAVEL : ''}</style><style id="css"></style></head><body></body></html>`;
   quadro.addEventListener('load', () => {
     pronto = true;
     doc().addEventListener('click', (e) => {
@@ -52,6 +58,7 @@ export function criarPagina(alvo, op = {}) {
     if (!pronto) { pend = pag; return; }
     const lido = new DOMParser().parseFromString(trocarFotos(pag.html || ''), 'text/html');
     lido.querySelectorAll('script,iframe,meta[http-equiv]').forEach((e) => e.remove());
+    lido.querySelectorAll('*').forEach((e) => [...e.attributes].forEach((x) => { if (/^on/i.test(x.name)) e.removeAttribute(x.name); }));
     const d = doc();
     if (aba) { const nome = lido.title || op.titulo; aba.textContent = nome || 'Sem título'; aba.classList.toggle('vazia', !nome); }
     if (url) url.textContent = 'pipoca.com.br';

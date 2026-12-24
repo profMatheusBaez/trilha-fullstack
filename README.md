@@ -45,6 +45,8 @@ node tests/jogador.mjs http://localhost:8000/ prints pc html1   # joga uma unida
 
 O jogador automático aceita `pc` (1920x1080), `cel` (390x844) e `cel2` (414x896), e precisa do Playwright (`PW=/caminho/do/playwright`).
 
+`tests/safari.mjs` joga as mesmas telas no motor do Safari (iPhone e iPad): `xvfb-run -a node tests/safari.mjs http://localhost:8000/ html1` (precisa de `apt install webkit2gtk-driver xvfb`). O GitHub roda esse teste antes de cada publicação: se uma tela falhar, o site não é atualizado.
+
 ## Créditos
 
 Desenhos próprios, em SVG. Fontes Nunito e JetBrains Mono (licença OFL, em `assets/fontes/`).

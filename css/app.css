@@ -82,7 +82,7 @@ code, .codigo { font-family: var(--mono); font-variant-ligatures: none; }
 .sua { position: sticky; top: 5.5rem; } .sua h2 { font-size: 1.4rem; margin: 3.2rem 0 .8rem; } .sua .navegador { height: min(66vh, 44rem); } .sua p { margin-top: .8rem; font-weight: 700; color: var(--suave); }
 
 /* ---------- jogador ---------- */
-.jogo { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; }
+.jogo { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; height: 100dvh; }
 .jogo-topo { display: flex; align-items: center; gap: .7rem; padding: .5rem clamp(.6rem, 3vw, 3rem); } .jogo-topo .progresso { flex: 1; height: 1rem; } .onde { font-weight: 700; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .onde b { color: var(--cor); }
 .area { display: flex; flex-direction: column; gap: .8rem; width: 100%; max-width: 1760px; margin: 0 auto; padding: .3rem clamp(.7rem, 3vw, 3rem) 1rem; overflow: auto; } .area > .pedido { margin-top: auto; } .area > :last-child { margin-bottom: auto; }
 .pedido { display: flex; align-items: center; gap: .9rem; } .pedido h1 { font-size: clamp(1.2rem, 1.5vw, 1.75rem); font-weight: 800; line-height: 1.25; } .pedido-cao { flex: none; width: 4.6rem; height: 3.6rem; overflow: hidden; } .pedido-cao svg { width: 100%; display: block; }
